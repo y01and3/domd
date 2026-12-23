@@ -6,7 +6,8 @@ import {
 import Renderer from "../../index";
 import { useEditorStore, useEditorStoreApi } from "../../../../../../store";
 import styles from "../../../../../../style/DOMD.module.css";
-import { memo } from "react";
+import { memo, useMemo } from "react";
+import { usePendingSymbol } from "../../../../hooks/usePendingSymbol";
 import { ComponentFallbackBoundary } from "../../base/ComponentFallbackBoundary";
 import { getRenderElementProps } from "../../../../../props/getRenderElementProps";
 import { getSpanRenderIdProps } from "../../../../../props/getSpanRenderIdProps";
@@ -55,6 +56,15 @@ const collectContentText = (
 function InlineRuleSpanElement({ parsedData }: Props) {
     const isEditable = useEditorStore((store) => store.isEditable);
     const editorStoreApi = useEditorStoreApi();
+    // Caret inside this occurrence, computed as MdSymbolElement does (the
+    // store's reveal set is null in "rich" mode and on read-only surfaces).
+    const paddingMdSymbols = usePendingSymbol();
+    const isActive = useMemo(() => {
+        if (!paddingMdSymbols) return false;
+        return parsedData.mdSymbols_.every((symbol) =>
+            paddingMdSymbols.find((s) => s === symbol),
+        );
+    }, [paddingMdSymbols, parsedData.mdSymbols_]);
 
     const rawTag = parsedData.tagName_?.toLowerCase();
     const Tag = (
@@ -133,6 +143,7 @@ function InlineRuleSpanElement({ parsedData }: Props) {
         rawCapture: rawCapture,
         contentText: collectContentText(parsedData),
         tagName: rawTag ?? "span",
+        active: isActive,
     };
 
     return (

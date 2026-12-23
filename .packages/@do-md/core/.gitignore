@@ -93,3 +93,5 @@ scripts/verify-inline-rules/out.mjs
 scripts/verify-details/out.mjs
 scripts/verify-indented-code/out.mjs
 scripts/verify-footnotes/out.mjs
+scripts/verify-math/out.mjs
+scripts/verify-math/out.css

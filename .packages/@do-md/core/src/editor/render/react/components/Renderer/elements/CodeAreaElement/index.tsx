@@ -71,11 +71,14 @@ function CodeAreaElement({ parsedData }: Props) {
         copyTextToClipboard(text);
     }, []);
 
-    // An indented block has no fence, so no language.
+    // An indented block has no fence, so no language; a `$$` fence is math.
+    const opener = parsedData.children_[0].text_;
     const language =
         parsedData.htmlProps_["data-indented"] === "true"
             ? "plain"
-            : parsedData.children_[0].text_?.slice(3) || "plain";
+            : opener?.startsWith("$$")
+              ? "math"
+              : opener?.slice(3) || "plain";
 
     return (
         <pre

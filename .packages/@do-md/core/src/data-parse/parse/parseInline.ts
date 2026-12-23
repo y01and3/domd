@@ -194,7 +194,7 @@ const matchInlineRuleAt = (
         let rawCapture: string | null = null;
         let params: InlineRuleParams | null = null;
         let captureLen = 0;
-        if (text[charIndex + openLen] === "{") {
+        if (rule.capture_ && text[charIndex + openLen] === "{") {
             const scanned = scanInlineCapture(text, charIndex + openLen);
             if (scanned) {
                 const parsed = parseInlineRuleParams(scanned.raw_);
@@ -211,6 +211,8 @@ const matchInlineRuleAt = (
             charIndex,
             charIndex + openLen + captureLen,
         );
+        const openEnd = charIndex + openText.length;
+        if (rule.tight_ && /\s/.test(text[openEnd] ?? "")) continue;
 
         // Closing delimiter search (≥1 char of content). exactLen run closes
         // additionally require the closing run to be exactly open-length.
@@ -231,6 +233,27 @@ const matchInlineRuleAt = (
                     searchFrom = skip;
                     continue;
                 }
+            }
+            if (rule.closeEscapable_) {
+                let slashes = 0;
+                while (
+                    idx - slashes > openEnd &&
+                    text[idx - slashes - 1] === "\\"
+                ) {
+                    slashes += 1;
+                }
+                if (slashes % 2) {
+                    searchFrom = idx + 1;
+                    continue;
+                }
+            }
+            // A tight rule gives up at a close after whitespace, so
+            // `$5 to $x$` leaves the later `$x$` to its own open.
+            if (rule.tight_ && /\s/.test(text[idx - 1])) break;
+            const after = text[idx + rule.close_.length];
+            if (after !== undefined && rule.closeNotBefore_.includes(after)) {
+                searchFrom = idx + 1;
+                continue;
             }
             closeIndex = idx;
         }

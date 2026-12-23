@@ -84,13 +84,16 @@ export function parseCode({ text_ }: ParseCodeProps) {
     const symbolFirst = secondLineTexts.shift()?.replace(CursorMarker, "");
     if (!symbolFirst) throw Error("Invalid code");
     const symbolFirstId = nanoid8();
-    const language = symbolFirst.replace("```", "").trim();
+    // A `$$` fence is display math.
+    const fence = symbolFirst.startsWith("$$") ? "$$" : "```";
+    const language =
+        fence === "$$" ? "math" : symbolFirst.replace("```", "").trim();
 
     if (
         secondLineTexts.length &&
-        (secondLineTexts[secondLineTexts.length - 1] === "```" ||
+        (secondLineTexts[secondLineTexts.length - 1] === fence ||
             secondLineTexts[secondLineTexts.length - 1] ===
-                `\`\`\`${CursorMarker}`)
+                `${fence}${CursorMarker}`)
     ) {
         lineRenderData.htmlType_ = MarkdownType.Pre;
         if (language) {
@@ -237,7 +240,7 @@ export function parseCode({ text_ }: ParseCodeProps) {
 
         const symbolEndRender: RenderData = {
             htmlType_: MarkdownType.MdHideSymbol,
-            text_: "```",
+            text_: fence,
             uuid_: symbolEndId,
             isAutoFill_: true,
             mdSymbols_: [symbolFirstId, symbolEndId],

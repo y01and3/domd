@@ -137,6 +137,14 @@ export interface CompiledInlineRule {
     /** Reserved-delimiter rule: only fires when a valid `{…}` capture follows
      *  the open delimiter (capture presence disambiguates vs the builtin). */
     requiresCapture_: boolean;
+    /** false → the `{…}` capture scan is skipped. */
+    capture_: boolean;
+    /** No whitespace after the open or before the close. */
+    tight_: boolean;
+    /** A close preceded by an odd number of `\` is not a close. */
+    closeEscapable_: boolean;
+    /** Chars that must not follow a close. */
+    closeNotBefore_: string;
     /** Rule-level (default-variant) render config. */
     render_: CompiledRuleRender;
     variants_?: Map<string, CompiledRuleRender>;
@@ -324,6 +332,10 @@ export const compileInlineRules = (
             exactLen_: isRunString(open) ? (rule.exactLen ?? false) : true,
             allowSpace_: rule.allowSpace ?? true,
             requiresCapture_: requiresCapture,
+            capture_: rule.capture ?? true,
+            tight_: rule.tight ?? false,
+            closeEscapable_: rule.closeEscapable ?? false,
+            closeNotBefore_: rule.closeNotBefore ?? "",
             render_: baseRender,
             variants_: variants,
         };
@@ -340,6 +352,8 @@ export const compileInlineRules = (
         const bucket = byChar.get(open[0]) ?? [];
         bucket.push(compiled);
         byChar.set(open[0], bucket);
+        // Registering a `$` rule makes `\$` an escape too: `\$5` then
+        // renders as `$5` with a hidden backslash.
         escapable.add(open[0]);
         escapable.add(close[0]);
     }

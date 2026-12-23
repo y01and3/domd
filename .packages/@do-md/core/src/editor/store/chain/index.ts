@@ -40,10 +40,22 @@ import { withSpanAnchor } from "../../model/cursor/withSpanAnchor";
 // pad a ZeroWidthSpace in after the CursorMarker. `before` is the whole text ahead
 // of the deletion point (inserted text included), `after` the whole text behind
 // it.
-const padIfEmptyCodeBlock = (before: string, after: string) =>
-    /(^|\n)```[^\n]*\n$/.test(before) && after.startsWith("\n```")
+const padIfEmptyCodeBlock = (
+    before: string,
+    after: string,
+    block?: RenderData | ParentRenderData,
+) => {
+    const match = /(^|\n)(?:(```)[^\n]*|(\$\$))\n$/.exec(before);
+    if (match?.[2]) return after.startsWith("\n```") ? ZeroWidthSpace : "";
+    // `$$` text can also be a paragraph (the fence is closed-only), so only
+    // pad inside a block that is a math Pre.
+    return match?.[3] &&
+        block?.htmlType_ === MarkdownType.Pre &&
+        block.htmlProps_?.className === "language-math" &&
+        after.startsWith("\n$$")
         ? ZeroWidthSpace
         : "";
+};
 
 // Selection endpoint uuid → index of the top-level root child. An endpoint may sit
 // deep inside a nested structure (a table cell / a code line / an li), so we search
@@ -743,7 +755,7 @@ export const editorStateChainable = (
                 const newText =
                     before +
                     CursorMarker +
-                    padIfEmptyCodeBlock(before, after) +
+                    padIfEmptyCodeBlock(before, after, block) +
                     after;
                 return this.resetTextByUUID_(block.uuid_, newText);
             }
@@ -766,7 +778,7 @@ export const editorStateChainable = (
             const newText =
                 before +
                 CursorMarker +
-                padIfEmptyCodeBlock(before, after) +
+                padIfEmptyCodeBlock(before, after, root.children_[start]) +
                 after;
 
             let findCursorInfo: CursorInfo | null = null;

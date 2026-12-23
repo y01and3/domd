@@ -43,6 +43,7 @@ export const checkNeedRender = (renderParent: HTMLElement | null, ruleTriggerReg
         (renderParent.innerText.length >= 2 &&
             renderParent.innerText.startsWith("> ")) ||
         getVisibleDomText(renderParent)?.startsWith("```") ||
+        getVisibleDomText(renderParent)?.startsWith("$$") ||
         getVisibleDomText(renderParent)?.startsWith("[] ") ||
         getVisibleDomText(renderParent)?.startsWith("【】 ") ||
         getVisibleDomText(renderParent)?.startsWith("[ ] ") ||

@@ -65,6 +65,12 @@ export const parseP = ({
                 break;
             }
             pLines.push(line);
+        } else if (line.startsWith("$$")) {
+            // Only a closed `$$` fence ends the paragraph.
+            if (getCodeAreaText(lines.slice(i).join("\n"))) {
+                break;
+            }
+            pLines.push(line);
         } else if (
             line.startsWith("- ") ||
             line === "- " ||

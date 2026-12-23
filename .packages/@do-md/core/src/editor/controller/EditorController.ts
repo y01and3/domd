@@ -50,12 +50,20 @@ import { CODE_INDENT_REG } from "../../data-parse/reg";
 const isIndentedPre = (pre: ParentRenderData | undefined) =>
     pre?.htmlProps_["data-indented"] === "true";
 
+/** A fenced block's fence, from its opener line: `$$` (math) or ```. */
+const preFenceOf = (opener: string | undefined) =>
+    opener?.replaceAll(ZeroWidthSpace, "").startsWith("$$") ? "$$" : "```";
+
 /** A code block's source from its code text: wrapped in the block's fence,
  *  or as is for an indented block (its code text carries the indents). */
 const rebuildPreSource = (pre: ParentRenderData, code: string) =>
     isIndentedPre(pre)
         ? code
-        : pre.children_[0].text_ + "\n" + code + "\n```";
+        : pre.children_[0].text_ +
+          "\n" +
+          code +
+          "\n" +
+          preFenceOf(pre.children_[0].text_);
 
 /** beforeinput format* inputTypes we take over and map to an inline mark. */
 const FORMAT_INPUT_TYPES: Record<string, InlineFormatMark> = {
@@ -873,9 +881,10 @@ export class EditorController {
                 } else if (renderData.htmlType_ === MarkdownType.PreEmpty) {
                     // Enter typed right after a ``` fence opener
                     this._editorStore_.chainProduceParsedData_((chain) => {
+                        const fence = preFenceOf(renderData.children_?.[0]?.text_);
                         const text = TextOperator.of(getVisibleDomText(renderElement)).insert(
                             index,
-                            `\n${CursorMarker}${ZeroWidthSpace}` + "\n```\n\n",
+                            `\n${CursorMarker}${ZeroWidthSpace}` + `\n${fence}\n\n`,
                         ).text;
                         chain.resetTextByUUID_(renderUUID, text);
                     });
@@ -915,12 +924,13 @@ export class EditorController {
                         const codeBeautify =
                             this._editorStore_.codeBeautify_;
                         if (codeBeautify && !indented) {
-                            const lang = (
+                            const opener = (
                                 preData?.children_[0]?.text_ || ""
-                            )
-                                .replaceAll(ZeroWidthSpace, "")
-                                .replace("```", "")
-                                .trim();
+                            ).replaceAll(ZeroWidthSpace, "");
+                            const lang =
+                                preFenceOf(opener) === "$$"
+                                    ? "math"
+                                    : opener.replace("```", "").trim();
                             const beautified = codeBeautify(
                                 codeText,
                                 lang || undefined,

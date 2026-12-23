@@ -376,6 +376,19 @@ export interface InlineRule {
     /** false → content with whitespace stays literal (sup/sub convention).
      *  Default true. */
     allowSpace?: boolean;
+    /** false → no `{…}` params: a `{` after the open is content
+     *  (`${}^{14}C$`). Default true. */
+    capture?: boolean;
+    /** true → no whitespace right after the open or right before the close;
+     *  a close preceded by whitespace ends the attempt (`$5 and $10`).
+     *  Default false. */
+    tight?: boolean;
+    /** true → a close preceded by an odd number of `\` is not a close.
+     *  Default false. */
+    closeEscapable?: boolean;
+    /** Chars that must not follow a close; such a close is skipped
+     *  (`"0123456789"` keeps `$x$5` literal). Default none. */
+    closeNotBefore?: string;
     /** true (default) → content recurses through inline parsing (nested
      *  `==**bold**==` works). false → content stays literal, like code spans. */
     parseInner?: boolean;
@@ -457,6 +470,9 @@ export interface InlineRuleComponentProps {
     contentText: string;
     /** The tag the kernel would have rendered (dispatch result). */
     tagName: string;
+    /** The caret is inside this occurrence (its delimiters are revealed).
+     *  Always false in "rich" mode and on read-only surfaces. */
+    active: boolean;
 }
 
 /**

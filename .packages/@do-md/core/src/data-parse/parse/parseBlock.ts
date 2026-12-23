@@ -187,7 +187,7 @@ export const parseBlock = ({
         });
     }
 
-    if (text_.startsWith("```")) {
+    if (text_.startsWith("```") || text_.startsWith("$$")) {
         const codeText = getCodeAreaText(text_);
         if (codeText) {
             parentRenderData_.children_.push(parseCode({ text_: codeText }));

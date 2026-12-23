@@ -5,6 +5,11 @@ import { CursorMarker } from "../editor/constant";
 export const CODE_AREA_REG = new RegExp(
     `\`\`\`[\\s\\S]*?(?:\`\`\`${CursorMarker}?|$)`,
 );
+// A `$$` math fence: anchored and closed-only, so an unclosed `$$` stays
+// text instead of eating the document (unlike ```).
+export const MATH_AREA_REG = new RegExp(
+    `^\\$\\$${CursorMarker}?\\n[\\s\\S]*?\\n\\$\\$${CursorMarker}?(?=\\n|$)`,
+);
 // export const UL_AREA_REG = /^\s*[-+*]\s+(.*)(\n\s*[-+*]\s+.*)*/gm;
 export const UL_AREA_REG = /^(\s*[-*+]\s+.*|\s*[-*+]\s*)$/gm;
 export const OL_LINE_REG = /^\d+\.\s/;

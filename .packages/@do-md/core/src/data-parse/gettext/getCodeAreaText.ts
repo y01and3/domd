@@ -1,7 +1,9 @@
-import { CODE_AREA_REG } from "../reg";
+import { CODE_AREA_REG, MATH_AREA_REG } from "../reg";
 
 export const getCodeAreaText = (text: string) => {
-    const match = CODE_AREA_REG.exec(text);
+    const match = (text.startsWith("$$") ? MATH_AREA_REG : CODE_AREA_REG).exec(
+        text,
+    );
 
     if (match?.[0]) return match?.[0];
 

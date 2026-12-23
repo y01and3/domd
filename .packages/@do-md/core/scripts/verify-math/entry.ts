@@ -1,0 +1,416 @@
+/**
+ * Math: inline-rule flags, the component `active` prop and `$$` fences.
+ * Run: sh scripts/verify-math/run.sh
+ *
+ * The kernel has no math renderer. A host registers `$`/`$$` inline rules
+ * (with the flags `capture`, `tight`, `closeEscapable`, `closeNotBefore`) and
+ * draws block math under `Pre.language-math`, which a `$$` fence becomes.
+ */
+import { EditorStore } from "../../src/editor/store";
+import { toMarkdown } from "../../src/editor/model/serialize/toMarkdown";
+import { ParentRenderData } from "../../src/editor/type";
+
+/* eslint-disable no-console */
+const rawLog = console.log.bind(console);
+console.log = () => {};
+console.time = () => {};
+console.timeEnd = () => {};
+
+let passes = 0;
+let failures = 0;
+const check = (name: string, cond: boolean, detail?: unknown) => {
+    if (cond) {
+        passes += 1;
+    } else {
+        failures += 1;
+        rawLog(`✗ ${name}`, detail !== undefined ? JSON.stringify(detail) : "");
+    }
+};
+
+const load = (md: string) => new EditorStore({ editable: true, initMd: md });
+
+/** Top-level block types joined by "|", autofill EmptyP dropped. */
+const types = (store: InstanceType<typeof EditorStore>) =>
+    ((store.renderData_ as ParentRenderData).children_ || [])
+        .map((c) => String(c.htmlType_))
+        .filter((t) => t !== "EmptyP")
+        .join("|");
+
+const roundTrip = (name: string, md: string, shape?: string) => {
+    const store = load(md);
+    const out = toMarkdown(store.renderData_);
+    check(`${name}: round trip`, out === md, { got: out, want: md });
+    if (shape !== undefined) check(`${name}: shape`, types(store) === shape, { got: types(store), want: shape });
+    return store;
+};
+
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { EditorStoreProvider } from "../../src/editor/store";
+import { EditorController } from "../../src/editor/controller/EditorController";
+import { checkNeedRender } from "../../src/editor/controller/lib/checkDomNeedRender";
+import CodeAreaElement from "../../src/editor/render/react/components/Renderer/elements/CodeAreaElement";
+import InlineRuleSpanElement from "../../src/editor/render/react/components/Renderer/elements/InlineRuleSpanElement";
+
+type Store = InstanceType<typeof EditorStore>;
+const ZWSP = "\u200B";
+const md = (s: Store) => s.toMarkdown();
+const all = (n: any): any[] => (n ? [n, ...(n.children_ || []).flatMap(all)] : []);
+const find = (s: Store, type: string) => all(s.renderData_).find((n) => n.htmlType_ === type);
+const count = (s: Store, type: string) => all(s.renderData_).filter((n) => n.htmlType_ === type).length;
+const textOf = (n: any): string => (n.children_?.length ? n.children_.map(textOf).join("") : n.text_ ?? "");
+/** Type, class and text of a subtree; ids left out. */
+const sig = (n: any): string =>
+    !n
+        ? "none"
+        : `${n.htmlType_}${n.htmlProps_?.className ? "." + n.htmlProps_.className : ""}` +
+          (n.text_ !== undefined ? `(${JSON.stringify(n.text_)})` : "") +
+          (n.children_ ? `[${n.children_.map(sig).join(",")}]` : "");
+
+// The host's rules (Task 9 registers these with a KaTeX component).
+const rules: any[] = [
+    {
+        open: "$",
+        close: "$",
+        exactLen: true,
+        parseInner: false,
+        capture: false,
+        tight: true,
+        closeEscapable: true,
+        closeNotBefore: "0123456789",
+        tagName: "span",
+    },
+    { open: "$$", close: "$$", parseInner: false, capture: false, tagName: "span" },
+];
+const loadM = (input: string, extra: Record<string, unknown> = {}) =>
+    new EditorStore({ editable: true, initMd: input, inlineRules: rules, ...extra } as any);
+/** Inner texts of the math spans (rule `$` or `$$`). */
+const mathSpans = (s: Store) =>
+    all(s.renderData_)
+        .filter((n) => n.htmlType_ === "InlineRuleSpan" && ["$", "$$"].includes(n.htmlProps_?.["data-inline-rule"]))
+        .map(textOf);
+
+// A parse that throws must not cost the summary line.
+const safe = (name: string, run: () => void) => {
+    try {
+        run();
+    } catch (e) {
+        check(`${name}: no throw`, false, String(e));
+    }
+};
+
+// —— inline spans ——
+const spans = (input: string, want: string[]) =>
+    safe(input, () => {
+        const s = loadM(input);
+        const got = mathSpans(s);
+        check(`${JSON.stringify(input)}: spans`, JSON.stringify(got) === JSON.stringify(want), { got, want });
+        check(`${JSON.stringify(input)}: round trip`, md(s) === input, { got: md(s), want: input });
+    });
+spans("$E = mc^2$", ["E = mc^2"]);
+spans("costs $5 and $10", []);
+spans("$ x$", []);
+spans("$x $", []);
+spans("${}^{14}C$", ["{}^{14}C"]);
+spans("$a\\$b$", ["a\\$b"]);
+spans("from $5 to $x$", ["x"]);
+spans("$x$5", []);
+spans("\\$5 and \\$10", []);
+spans("$\\frac{1}{3} \\, x$", ["\\frac{1}{3} \\, x"]);
+// Flags default off: the same `$` rule without them keeps today's behaviour.
+safe("flags off", () => {
+    const s = new EditorStore({
+        editable: true,
+        initMd: "${a}x$ and $ y $",
+        inlineRules: [{ open: "$", close: "$", exactLen: true, parseInner: false, tagName: "span" }],
+    });
+    const got = all(s.renderData_)
+        .filter((n) => n.htmlType_ === "InlineRuleSpan")
+        .map((n) => [n.htmlProps_?.["data-inline-capture"] ?? null, textOf(n)]);
+    const want = [[null, "x"], [null, " y "]];
+    check("flags off: capture and spaces as before", JSON.stringify(got) === JSON.stringify(want), { got, want });
+});
+
+// —— inline edits (caret marker paths) ——
+safe("type in a span", () => {
+    const s = loadM("a $x$ b");
+    check("type in a span: span first", mathSpans(s).length === 1, mathSpans(s));
+    s.insertText("y", { uuid: find(s, "P")?.uuid_, offset: 4 });
+    check("type in a span: text", md(s) === "a $xy$ b", md(s));
+    check("type in a span: one span", JSON.stringify(mathSpans(s)) === '["xy"]', mathSpans(s));
+});
+safe("type the closer", () => {
+    const s = loadM("$x");
+    check("type the closer: no span yet", mathSpans(s).length === 0, mathSpans(s));
+    s.insertText("$", { uuid: find(s, "P")?.uuid_, offset: 2 });
+    check("type the closer: text", md(s) === "$x$", md(s));
+    check("type the closer: span", JSON.stringify(mathSpans(s)) === '["x"]', mathSpans(s));
+});
+safe("type a digit after the closer", () => {
+    const s = loadM("$x$");
+    check("digit after the closer: span first", mathSpans(s).length === 1, mathSpans(s));
+    s.insertText("5", { uuid: find(s, "P")?.uuid_, offset: 3 });
+    check("digit after the closer: text", md(s) === "$x$5", md(s));
+    check("digit after the closer: no span", mathSpans(s).length === 0, mathSpans(s));
+});
+
+// —— the `active` prop ——
+safe("active", () => {
+    const seen: unknown[] = [];
+    const Probe = (props: any) => {
+        seen.push(props.active);
+        return createElement("span", props.domProps, props.children);
+    };
+    const s = new EditorStore({
+        editable: true,
+        initMd: "a $x$ b",
+        inlineRules: [{ ...rules[0], component: Probe }],
+    } as any);
+    const span = all(s.renderData_).find((n) => n.htmlType_ === "InlineRuleSpan");
+    check("active: span found", !!span, sig(s.renderData_));
+    if (!span) return;
+    const render = () => {
+        seen.length = 0;
+        renderToStaticMarkup(
+            createElement(EditorStoreProvider as any, { store: s }, createElement(InlineRuleSpanElement as any, { parsedData: span })),
+        );
+        return seen[0];
+    };
+    s.setPaddingMdSymbols_(null);
+    check("active: false with the caret elsewhere", render() === false, seen);
+    s.setPaddingMdSymbols_(span.mdSymbols_);
+    check("active: padding set to the span's symbols", s.paddingMdSymbols_ === span.mdSymbols_, s.paddingMdSymbols_);
+    check("active: true with the caret inside", render() === true, seen);
+    s.setMode("rich");
+    check("active: rich mode applied", s.mode === "rich", s.mode);
+    check("active: false in rich mode", render() === false, seen);
+});
+safe("active, two spans", () => {
+    const seen: unknown[] = [];
+    const Probe = (props: any) => {
+        seen.push(props.active);
+        return createElement("span", props.domProps, props.children);
+    };
+    const s = new EditorStore({ editable: true, initMd: "$x$ $y$", inlineRules: [{ ...rules[0], component: Probe }] } as any);
+    const [one, two] = all(s.renderData_).filter((n) => n.htmlType_ === "InlineRuleSpan");
+    check("active, two spans: both found", !!one && !!two, sig(s.renderData_));
+    if (!one || !two) return;
+    const render = (span: any) => {
+        seen.length = 0;
+        renderToStaticMarkup(
+            createElement(EditorStoreProvider as any, { store: s }, createElement(InlineRuleSpanElement as any, { parsedData: span })),
+        );
+        return seen[0];
+    };
+    s.setPaddingMdSymbols_(one.mdSymbols_);
+    check("active, two spans: the caret's span", render(one) === true, seen);
+    check("active, two spans: the other span", render(two) === false, seen);
+});
+
+// —— $$ fences ——
+const fence = (name: string, input: string, shape: string, extra?: (s: Store) => void) =>
+    safe(name, () => {
+        const s = loadM(input);
+        check(`${name}: round trip`, md(s) === input, { got: md(s), want: input });
+        check(`${name}: shape`, types(s) === shape, { got: types(s), want: shape });
+        extra?.(s);
+    });
+const isMath = (name: string, s: Store, code: string) => {
+    const pre = find(s, "Pre");
+    check(`${name}: language-math`, pre?.htmlProps_?.className === "language-math", sig(pre));
+    const pc = find(s, "PreCode");
+    check(`${name}: code text`, !!pc && textOf(pc) === code, { got: pc && textOf(pc), want: code });
+};
+// Measured unpatched: a ``` block holding a $$ line.
+const UNTOUCHED =
+    'Pre.language-plain[MdHideSymbol("```"),HideSecondLine("\\n"),PreCode[CodeSpanText("$$")],HideSecondLine("\\n"),MdHideSymbol("```")]';
+const integral = "\\int_0^1 x^2 \\, dx = \\frac{1}{3}";
+fence("display math", `$$\n${integral}\n$$`, "Pre", (s) => isMath("display math", s, integral));
+fence("between paragraphs", "before\n$$\nx\n$$\nafter", "P|LineBr|Pre|LineBr|P", (s) =>
+    isMath("between paragraphs", s, "x"),
+);
+fence("unclosed", "$$\nx", "P", (s) => check("unclosed: no Pre", count(s, "Pre") === 0, sig(s.renderData_)));
+fence("closer with trailing text", "$$\nx\n$$ trailing", "P", (s) =>
+    check("closer with trailing text: no Pre", count(s, "Pre") === 0, sig(s.renderData_)),
+);
+fence("unclosed after paragraph", "a\n$$\nx", "P");
+fence("$$ inside a code fence", "```\n$$\n```", "Pre", (s) => {
+    const pre = find(s, "Pre");
+    check("$$ inside a code fence: untouched", sig(pre) === UNTOUCHED, { got: sig(pre), want: UNTOUCHED });
+});
+fence("list line inside", "$$\n\\begin{aligned}a\n- c &= d\\end{aligned}\n$$", "Pre", (s) => {
+    check("list line inside: one Pre", count(s, "Pre") === 1 && count(s, "Ul") === 0, sig(s.renderData_));
+    isMath("list line inside", s, "\\begin{aligned}a\n- c &= d\\end{aligned}");
+});
+// A $$ fence right after a list item ends the list, as ``` does.
+const sameAsBackticks = (name: string, withMath: string) =>
+    safe(name, () => {
+        const a = loadM(withMath);
+        const b = loadM(withMath.replaceAll("$$", "```"));
+        check(`${name}: round trip`, md(a) === withMath, { got: md(a), want: withMath });
+        check(`${name}: one item, as with \`\`\``, count(a, "li") === count(b, "li") && count(a, "li") === 1, {
+            math: count(a, "li"),
+            backticks: count(b, "li"),
+        });
+    });
+sameAsBackticks("fence after a ul item", "- a\n$$\n- b\n$$");
+sameAsBackticks("fence after an ol item", "1. a\n$$\n2. b\n$$");
+// The list splitters are left alone: a $$ line there must not swallow the next item.
+for (const input of ["- a\n  $$\n- b\n  $$", "1. a\n   $$\n2. b\n   $$"]) {
+    safe(input, () => {
+        const s = loadM(input);
+        check(`${JSON.stringify(input)}: round trip`, md(s) === input, { got: md(s), want: input });
+    });
+}
+
+// —— edits inside a math fence ——
+const mathInput = "$$\nx\n$$";
+safe("insertText", () => {
+    const s = loadM(mathInput);
+    const pc = find(s, "PreCode");
+    check("insertText: PreCode found", !!pc, sig(s.renderData_));
+    s.insertText("y", { uuid: pc?.uuid_, offset: 1 });
+    check("insertText: text", md(s) === "$$\nxy\n$$", md(s));
+    check("insertText: Pre", types(s) === "Pre", types(s));
+    isMath("insertText", s, "xy");
+});
+safe("empty by a selection delete", () => {
+    const s = loadM("$$\nab\n$$");
+    const pc = find(s, "PreCode");
+    check("selection delete: PreCode found", !!pc, sig(s.renderData_));
+    s.chainProduceParsedData_((chain) => {
+        chain.replaceSelect_([{ uuid: pc?.uuid_, offset: 0 }, { uuid: pc?.uuid_, offset: 2 }], "");
+    });
+    check("selection delete: text", md(s) === `$$\n${ZWSP}\n$$`, md(s));
+    check("selection delete: Pre", types(s) === "Pre", types(s));
+    // The ZWSP pad holds the empty line, as it does (and serializes) for ``` blocks.
+    const code = find(s, "PreCode");
+    check("selection delete: line padded", !!code && textOf(code) === ZWSP, sig(find(s, "Pre")));
+});
+
+// A $$ that is paragraph text (or code in a ``` block) gets no ZWSP pad;
+// `want` differs from the input, so the text check also proves the delete ran.
+const deleteIn = (name: string, input: string, type: string, from: number, to: number, want: string) =>
+    safe(name, () => {
+        const s = loadM(input);
+        const node = find(s, type);
+        s.chainProduceParsedData_((chain) => {
+            chain.replaceSelect_([{ uuid: node?.uuid_, offset: from }, { uuid: node?.uuid_, offset: to }], "");
+        });
+        check(`${name}: text`, md(s) === want, { got: md(s), want });
+        check(`${name}: no ZWSP`, !md(s).includes(ZWSP), md(s));
+    });
+deleteIn("no pad, trailing text", "$$\nab\n$$ t", "P", 3, 5, "$$\n\n$$ t");
+deleteIn("no pad, after a line", "q\n$$\nab\n$$ t", "P", 5, 7, "q\n$$\n\n$$ t");
+deleteIn("no pad, in a ``` block", "```\n$$\nab\n$$\n```", "PreCode", 3, 5, "```\n$$\n\n$$\n```");
+
+// Controller paths through a minimal DOM (one render element, caret in it).
+const g = globalThis as any;
+g.Node = { ELEMENT_NODE: 1, TEXT_NODE: 3 };
+const fakeElement = (uuid: string, text: string) => {
+    class FakeElement {
+        nodeType = 1;
+        parentElement = null;
+        innerText = text;
+        childNodes = [{ nodeType: 3, textContent: text, childNodes: [] }];
+        closest(sel: string) {
+            return sel.includes("data-render-id") ? this : null;
+        }
+        getAttribute() {
+            return uuid;
+        }
+        hasAttribute() {
+            return false;
+        }
+        querySelector() {
+            return null;
+        }
+        querySelectorAll() {
+            return [];
+        }
+    }
+    g.HTMLElement = FakeElement;
+    return new FakeElement();
+};
+const withCaret = (uuid: string, text: string, offset: number) => {
+    const el = fakeElement(uuid, text);
+    const range = {
+        collapsed: true,
+        startContainer: el,
+        endContainer: el,
+        endOffset: offset,
+        commonAncestorContainer: el,
+        cloneRange: () => ({
+            selectNodeContents() {},
+            setEnd() {},
+            toString: () => text.slice(0, offset),
+            commonAncestorContainer: el,
+        }),
+    };
+    g.document = { getSelection: () => ({ rangeCount: 1, getRangeAt: () => range }) };
+    return el;
+};
+type Act = (c: EditorController, s: Store, pc: any) => void;
+const viaController = (name: string, dom: string, offset: number, act: Act, want: string, store?: Store) =>
+    safe(name, () => {
+        const s = store ?? loadM(mathInput);
+        const pc = find(s, "PreCode");
+        if (!pc) {
+            check(`${name}: PreCode found`, false, sig(s.renderData_));
+            return;
+        }
+        withCaret(pc.uuid_, dom, offset);
+        const c = new EditorController({ textAreaDom: {} as any, editorStore: s });
+        act(c, s, pc);
+        check(`${name}: text`, md(s) === want, { got: md(s), want });
+        check(`${name}: Pre`, types(s) === "Pre", types(s));
+        isMath(name, s, want.slice(3, -3));
+    });
+viaController("typed character", "xy", 2, (c) => c.parseInCursor_(), "$$\nxy\n$$");
+viaController("backspace", "x", 1, (c) => c.deleteInCursor_(), `$$\n${ZWSP}\n$$`);
+viaController(
+    "composition end",
+    "x",
+    1,
+    (c, s, pc) => {
+        s.setCompositionSnapshot_({
+            uuid_: pc.uuid_,
+            text_: "x",
+            offset_: 1,
+            isPreCode_: true,
+            preCodeUuid_: find(s, "Pre").uuid_,
+        });
+        (c as any).handleCompositionEnd_({ data: "y", preventDefault() {} });
+    },
+    "$$\nxy\n$$",
+);
+viaController("enter", "x", 1, (c) => c.handleEnterInCursor_(false), `$$\nx\n${ZWSP}\n$$`);
+{
+    // Enter hands codeBeautify the fence's language.
+    const langs: unknown[] = [];
+    const s = loadM(mathInput, {
+        codeBeautify: (code: string, lang?: string) => {
+            langs.push(lang);
+            return undefined;
+        },
+    });
+    viaController("enter, beautify", "x", 1, (c) => c.handleEnterInCursor_(false), `$$\nx\n${ZWSP}\n$$`, s);
+    check("enter, beautify: lang is math", langs.length === 1 && langs[0] === "math", langs);
+}
+safe("code top bar", () => {
+    const s = loadM(mathInput);
+    const pre = find(s, "Pre");
+    check("code top bar: Pre found", !!pre, sig(s.renderData_));
+    if (!pre) return;
+    const html = renderToStaticMarkup(
+        createElement(EditorStoreProvider as any, { store: s }, createElement(CodeAreaElement as any, { parsedData: pre })),
+    );
+    check("code top bar: math label", html.includes('data-language="math"'), html.match(/data-language="[^"]*"/)?.[0]);
+});
+safe("render trigger", () => {
+    check("render trigger: $$ block", checkNeedRender(fakeElement("u", "$$\nx\n$$") as any, null) === true);
+    check("render trigger: plain text", checkNeedRender(fakeElement("u", "x") as any, null) === false);
+});
+
+rawLog(`math: ${passes} passed, ${failures} failed`);
+if (failures) process.exitCode = 1;
