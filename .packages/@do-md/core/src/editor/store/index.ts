@@ -21,6 +21,11 @@ import {
 } from "../type";
 import { parseMarkdown } from "../../data-parse/parseMarkdown";
 import { encodeCellBreaks } from "../../data-parse/hardBreak";
+import {
+    codeLineAt,
+    snapPastCodeIndent,
+} from "../../data-parse/parse/parseIndentedCode";
+import { CODE_INDENT_REG } from "../../data-parse/reg";
 import { findEnclosingTableCell } from "../model/tree/findEnclosingTableCell";
 import {
     CompiledInlineRules,
@@ -1904,7 +1909,8 @@ export class EditorStore extends ZenithStore<StoreState> {
             return;
         }
 
-        const { uuid: uuid_, offset: offset_ } = cursor;
+        const { uuid: uuid_ } = cursor;
+        let { offset: offset_ } = cursor;
 
         const renderData = getTopLevelRenderDataById(
             uuid_,
@@ -1913,6 +1919,20 @@ export class EditorStore extends ZenithStore<StoreState> {
         if (!renderData) {
             debugger;
             return;
+        }
+
+        // Indented code: the caret never sits in an indent, and a new line
+        // repeats the line's prefix (outer `> ` and indent).
+        const cursorNode = getRenderDataById(uuid_, renderData);
+        const indentedCode =
+            cursorNode?.htmlType_ === MarkdownType.PreCode &&
+            getParentAndIndex(uuid_, renderData)?.parent.htmlProps_[
+                "data-indented"
+            ] === "true"
+                ? toMarkdown(cursorNode)
+                : null;
+        if (indentedCode !== null) {
+            offset_ = snapPastCodeIndent(indentedCode, offset_);
         }
 
         // The edit splices into the top-level block's markdown; inside a
@@ -1931,6 +1951,16 @@ export class EditorStore extends ZenithStore<StoreState> {
         ]);
         const [preText, nextText = ""] = oldText.split(CursorMarker);
         const cursorIndex = preText.length;
+        if (indentedCode !== null && text.includes("\n")) {
+            const line = codeLineAt(indentedCode, offset_);
+            const preLine = preText.slice(preText.lastIndexOf("\n") + 1);
+            const outerPrefix = preLine.slice(
+                0,
+                preLine.length - (offset_ - line.start_),
+            );
+            const indent = line.text_.match(CODE_INDENT_REG)?.[0] || "    ";
+            text = text.replaceAll("\n", "\n" + outerPrefix + indent);
+        }
 
         const mergedText = preText + text + nextText;
         // By default the caret lands at the end of the inserted text

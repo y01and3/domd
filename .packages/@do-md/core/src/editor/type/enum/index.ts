@@ -96,6 +96,7 @@ export enum MarkdownType {
     Code = "Code",
     PreCode = "PreCode",
     PreCodeEmpty = "PreCodeEmpty",
+    CodeIndent = "CodeIndent",
     Em = "Em",
     Bold = "Bold",
     EmBold = "EmBold",

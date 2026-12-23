@@ -109,6 +109,7 @@ export const HtmlTags: Record<keyof typeof MarkdownType, React.ElementType> = {
     [MarkdownType.Code]: "code",
     [MarkdownType.PreCode]: "code",
     [MarkdownType.PreCodeEmpty]: "code",
+    [MarkdownType.CodeIndent]: "span",
     [MarkdownType.Em]: "em",
     [MarkdownType.Bold]: "span",
     [MarkdownType.EmBold]: "em",

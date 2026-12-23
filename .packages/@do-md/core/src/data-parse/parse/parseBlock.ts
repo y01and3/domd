@@ -31,6 +31,14 @@ import { parseTable } from "./parseTable";
 import { parseInline } from "./parseInline";
 import { getParseContext } from "../parseMarkdown";
 import { createEmptyP } from "../create-render-data/createEmptyP";
+import { getIndentedCodeAreaText } from "../gettext/getIndentedCodeAreaText";
+import { parseIndentedCode } from "./parseIndentedCode";
+
+const INDENTED_START_REG = new RegExp(`^${CursorMarker}?[ \\t]`);
+
+const isListItemParent = (parent: ParentRenderData) =>
+    parent.htmlType_ === MarkdownType.li ||
+    parent.htmlType_ === MarkdownType.CheckBoxLi;
 
 export const parseBlock = ({
     text_,
@@ -97,6 +105,24 @@ export const parseBlock = ({
             parentRenderData_: parentRenderData_,
         });
         return addlineBrBr({ text_, parentRenderData_ });
+    }
+    // Indented code; a list item's continuation lines are its own content,
+    // and a summary is one line of text.
+    if (
+        !isListItemParent(parentRenderData_) &&
+        parentRenderData_.htmlType_ !== MarkdownType.Summary &&
+        INDENTED_START_REG.test(text_)
+    ) {
+        const area = getIndentedCodeAreaText(text_);
+        if (area) {
+            parentRenderData_.children_.push(
+                parseIndentedCode({ text_: area }),
+            );
+            return addlineBrBr({
+                text_: text_.slice(area.length),
+                parentRenderData_,
+            });
+        }
     }
     if (text_.startsWith("<details")) {
         const result = getDetailsTag(text_);

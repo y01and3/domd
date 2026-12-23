@@ -8,6 +8,8 @@ import { CopyIcon } from "./CopyIcon";
 import { copyTextToClipboard } from "@do-md/utils";
 import { getRenderElementProps } from "../../../../../props/getRenderElementProps";
 import { useEditorStore } from "../../../../../../store";
+import { MarkdownType } from "../../../../../../type/enum";
+import { indentedCodeContent } from "../../../../../../../data-parse/parse/parseIndentedCode";
 
 interface Props {
     parsedData: ParentRenderData;
@@ -56,11 +58,24 @@ function CodeAreaElement({ parsedData }: Props) {
     parsedDataRef.current = parsedData;
 
     const handleCopy = useCallback(() => {
-        const text = toMarkdown(parsedDataRef.current.children_[2]);
+        const code = parsedDataRef.current.children_.find(
+            (c) =>
+                c.htmlType_ === MarkdownType.PreCode ||
+                c.htmlType_ === MarkdownType.PreCodeEmpty,
+        );
+        const text = !code
+            ? ""
+            : parsedDataRef.current.htmlProps_["data-indented"] === "true"
+              ? indentedCodeContent(code as ParentRenderData)
+              : toMarkdown(code);
         copyTextToClipboard(text);
     }, []);
 
-    const language = parsedData.children_[0].text_?.slice(3) || "plain";
+    // An indented block has no fence, so no language.
+    const language =
+        parsedData.htmlProps_["data-indented"] === "true"
+            ? "plain"
+            : parsedData.children_[0].text_?.slice(3) || "plain";
 
     return (
         <pre

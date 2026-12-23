@@ -648,6 +648,11 @@
     }
 }
 
+/* An indented code line's indent: source only */
+.CodeIndent {
+    display: none;
+}
+
 .PreCodeLanguage {
     position: relative;
 

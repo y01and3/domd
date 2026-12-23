@@ -40,6 +40,22 @@ import { commandKey, foreignCommandKey } from "./lib/commandKey";
 
 import { matchesNewlineKey } from "./lib/matchesNewlineKey";
 import { matchesLetterKey } from "./lib/matchesLetterKey";
+import {
+    codeIndentOf,
+    codeLineAt,
+    snapPastCodeIndent,
+} from "../../data-parse/parse/parseIndentedCode";
+import { CODE_INDENT_REG } from "../../data-parse/reg";
+
+const isIndentedPre = (pre: ParentRenderData | undefined) =>
+    pre?.htmlProps_["data-indented"] === "true";
+
+/** A code block's source from its code text: wrapped in the block's fence,
+ *  or as is for an indented block (its code text carries the indents). */
+const rebuildPreSource = (pre: ParentRenderData, code: string) =>
+    isIndentedPre(pre)
+        ? code
+        : pre.children_[0].text_ + "\n" + code + "\n```";
 
 /** beforeinput format* inputTypes we take over and map to an inline mark. */
 const FORMAT_INPUT_TYPES: Record<string, InlineFormatMark> = {
@@ -306,7 +322,37 @@ export class EditorController {
                         .removeFromParent_(parentNodeData.uuid_);
                 });
             } else if (renderData.htmlType_ === MarkdownType.PreCode) {
+                const line = codeLineAt(renderText, index);
+                const indentLength = codeIndentOf(line.text_).length;
                 if (
+                    isIndentedPre(parentNodeData) &&
+                    indentLength &&
+                    index <= line.start_ + indentLength
+                ) {
+                    // Indented code, caret at a line's visual start: line 1
+                    // drops its indent (back to a paragraph); a later line
+                    // joins the one above without its indent, or takes the
+                    // place of a blank one.
+                    let from = line.start_;
+                    let to = line.start_ + indentLength;
+                    if (line.start_ > 0) {
+                        const above = codeLineAt(renderText, line.start_ - 1);
+                        if (/^[ \t]*$/.test(above.text_)) {
+                            from = above.start_;
+                            to = line.start_;
+                        } else {
+                            from = line.start_ - 1;
+                        }
+                    }
+                    this._editorStore_.chainProduceParsedData_((chain) => {
+                        chain.resetTextByUUID_(
+                            parentNodeData.uuid_,
+                            renderText.slice(0, from) +
+                                CursorMarker +
+                                renderText.slice(to),
+                        );
+                    });
+                } else if (
                     index === 0 &&
                     getVisibleDomText(renderElement) === ZeroWidthSpace
                 ) {
@@ -619,6 +665,17 @@ export class EditorController {
             cursor.renderUUID,
             this._editorStore_.renderData_,
         ) as ParentRenderData;
+        // Indented code: an endpoint in an indent moves past it (the indent
+        // leaf is not a symbol whose end means the block start).
+        if (
+            node?.htmlType_ === MarkdownType.PreCode &&
+            isIndentedPre(this.getParent_(node, 1))
+        ) {
+            return {
+                uuid: cursor.renderUUID,
+                offset: snapPastCodeIndent(toMarkdown(node), cursor.offset),
+            };
+        }
         const { curNode: parseNode } = getNodeInfo(cursor.offset, node);
         if (
             parseNode?.mdSymbols_.length &&
@@ -834,10 +891,20 @@ export class EditorController {
                         this._editorStore_.setPendingInput_(null);
                         this._editorStore_.updatePaddingMdSybolsAfterRender_();
                     } else {
+                        const indented = isIndentedPre(preData);
                         codeText = codeText.replaceAll(ZeroWidthSpace, "");
+                        // Indented code: the new line takes the line's indent.
+                        let newLine = "\n";
+                        if (indented) {
+                            index = snapPastCodeIndent(codeText, index);
+                            newLine +=
+                                codeLineAt(codeText, index).text_.match(
+                                    CODE_INDENT_REG,
+                                )?.[0] || "    ";
+                        }
                         codeText =
                             codeText.slice(0, index) +
-                            "\n" +
+                            newLine +
                             mark +
                             codeText.slice(index);
 
@@ -847,7 +914,7 @@ export class EditorController {
                         // undefined means there is no beautifier for that language.
                         const codeBeautify =
                             this._editorStore_.codeBeautify_;
-                        if (codeBeautify) {
+                        if (codeBeautify && !indented) {
                             const lang = (
                                 preData?.children_[0]?.text_ || ""
                             )
@@ -876,13 +943,8 @@ export class EditorController {
                             mark,
                             CursorMarker + ZeroWidthSpace,
                         );
-                        const text =
-                            preData?.children_[0].text_ +
-                            "\n" +
-                            codeText +
-                            "\n```";
-
                         if (preData?.uuid_) {
+                            const text = rebuildPreSource(preData, codeText);
                             this._editorStore_.chainProduceParsedData_(
                                 (chain) => {
                                     chain.resetTextByUUID_(preData.uuid_, text);
@@ -1206,14 +1268,13 @@ export class EditorController {
                     const dirtySpanUuid =
                         getClosestSpanRenderId(commonAncestorContainer);
                     if (preData) {
-                        const text =
-                            preData.children_[0].text_ +
-                            "\n" +
+                        const text = rebuildPreSource(
+                            preData,
                             this._editorStore_.insertCursorMarker_(
                                 getVisibleDomText(renderElement) || "",
                                 index,
-                            ) +
-                            "\n```";
+                            ),
+                        );
                         this._editorStore_.chainProduceParsedData_((chain) => {
                             chain.resetTextByUUID_(
                                 preData.uuid_,
@@ -2724,13 +2785,10 @@ export class EditorController {
                     this._editorStore_.renderData_,
                 ) as ParentRenderData | undefined;
                 if (!preData) return;
-                const fenceOpen =
-                    (preData.children_[0] as RenderData).text_ || "";
-                const fullText =
-                    fenceOpen +
-                    "\n" +
-                    this._editorStore_.insertCursorMarker_(newText, newOffset) +
-                    "\n```";
+                const fullText = rebuildPreSource(
+                    preData,
+                    this._editorStore_.insertCursorMarker_(newText, newOffset),
+                );
                 this._editorStore_.chainProduceParsedData_((chain) => {
                     chain.resetTextByUUID_(snapshot.preCodeUuid_!, fullText);
                 });

@@ -8,3 +8,5 @@ export const CODE_AREA_REG = new RegExp(
 // export const UL_AREA_REG = /^\s*[-+*]\s+(.*)(\n\s*[-+*]\s+.*)*/gm;
 export const UL_AREA_REG = /^(\s*[-*+]\s+.*|\s*[-*+]\s*)$/gm;
 export const OL_LINE_REG = /^\d+\.\s/;
+// CommonMark indented code: 4 columns of indentation (tab stops of 4).
+export const CODE_INDENT_REG = /^(?: {4}| {0,3}\t)/;
