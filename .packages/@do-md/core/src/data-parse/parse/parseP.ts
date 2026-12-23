@@ -53,11 +53,14 @@ export const parseP = ({
             if (headerText) {
                 break;
             }
+            // Not a real heading (`#tag`): the line belongs to the paragraph.
+            pLines.push(line);
         } else if (line.startsWith("```")) {
             const codeText = getCodeAreaText(line);
             if (codeText) {
                 break;
             }
+            pLines.push(line);
         } else if (
             line.startsWith("- ") ||
             line === "- " ||
@@ -71,18 +74,21 @@ export const parseP = ({
             if (ulText) {
                 break;
             }
+            pLines.push(line);
         } else if (line.startsWith("> ")) {
             const blockquoteText = getBlockquoteAreaText(line);
 
             if (blockquoteText) {
                 break;
             }
+            pLines.push(line);
         } else if (OL_LINE_REG.test(line)) {
             const olText = getOLAreaText(line);
 
             if (olText) {
                 break;
             }
+            pLines.push(line);
         } else if (
             line.startsWith("|") &&
             extractTableText(lines.slice(i).join("\n"))
