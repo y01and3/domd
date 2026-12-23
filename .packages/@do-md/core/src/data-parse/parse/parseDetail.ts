@@ -9,23 +9,21 @@ import {
 import { parseBlock } from "./parseBlock";
 import { nanoid8 } from "@do-md/utils";
 import { getParseContext } from "../parseMarkdown";
-
-const DetailStart = `<details>`;
-const DetailOpenStart = `<details open>`;
-const DetailEnd = `</details>`;
-const SummaryStart = `<summary>`;
-const SummaryEnd = `</summary>`;
+import type { getDetailsTag } from "../gettext/getDetailsTag";
 
 export const parseDetail = ({
     summaryText_,
     contentText_,
     isOpen_,
+    raw_,
     parentRenderData_,
     rootRenderData_,
 }: {
     summaryText_: string;
     contentText_: string;
     isOpen_: boolean;
+    /** The tags as written; each goes into a hidden span verbatim. */
+    raw_: NonNullable<ReturnType<typeof getDetailsTag>>;
     parentRenderData_: ParentRenderData;
     rootRenderData_: RootRenderData;
 }) => {
@@ -40,11 +38,9 @@ export const parseDetail = ({
         },
     };
 
-    const detailStart = isOpen_ ? DetailOpenStart : DetailStart;
-
     const hideDetailStart: RenderData = {
         htmlType_: MarkdownType.HideSecondLine,
-        text_: `${detailStart}\n`,
+        text_: raw_.openTag,
         uuid_: nanoid8(),
         mdSymbols_: [],
         htmlProps_: {},
@@ -54,7 +50,7 @@ export const parseDetail = ({
 
     const hideSummaryStart: RenderData = {
         htmlType_: MarkdownType.HideSecondLine,
-        text_: SummaryStart,
+        text_: raw_.summaryOpen,
         uuid_: nanoid8(),
         mdSymbols_: [],
         htmlProps_: {},
@@ -85,7 +81,7 @@ export const parseDetail = ({
 
     const hideSummaryEnd: RenderData = {
         htmlType_: MarkdownType.HideSecondLine,
-        text_: SummaryEnd,
+        text_: raw_.summaryClose,
         uuid_: nanoid8(),
         mdSymbols_: [],
         htmlProps_: {},
@@ -104,18 +100,9 @@ export const parseDetail = ({
         });
     } while (contentText_);
 
-    const hideData: RenderData = {
-        htmlType_: MarkdownType.HideSecondLine,
-        text_: "\n\n",
-        uuid_: nanoid8(),
-        mdSymbols_: [],
-        htmlProps_: {},
-    };
-    lineRenderData.children_.push(hideData);
-
     const hideDetailEnd: RenderData = {
         htmlType_: MarkdownType.HideSecondLine,
-        text_: DetailEnd,
+        text_: raw_.detailsClose,
         uuid_: nanoid8(),
         mdSymbols_: [],
         htmlProps_: {},

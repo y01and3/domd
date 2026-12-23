@@ -7,8 +7,8 @@ import {
     HtmlTextToken,
     RenderData,
 } from "../../editor/type";
-// import { getDetailsTag } from "../gettext/getDetailsTag";
-// import { parseDetail } from "./parseDetail";
+import { getDetailsTag } from "../gettext/getDetailsTag";
+import { parseDetail } from "./parseDetail";
 import { getHeaderAreaText } from "../gettext/getHeaderAreaText";
 import { parseHeader } from "./parseHeader";
 import { getCodeAreaText } from "../gettext/getCodeAreaText";
@@ -98,19 +98,23 @@ export const parseBlock = ({
         });
         return addlineBrBr({ text_, parentRenderData_ });
     }
-    // if (text_.startsWith("<details")) {
-    //     const result = getDetailsTag(text_);
-    //     if (result) {
-    //         parseDetail({
-    //             summaryText_: result.titleText,
-    //             contentText_: result.contentText,
-    //             isOpen_: result.isOpen,
-    //             parentRenderData_: parentRenderData_,
-    //             rootRenderData_: rootRenderData_,
-    //         });
-    //         return text_.slice(result.end + 2);
-    //     }
-    // }
+    if (text_.startsWith("<details")) {
+        const result = getDetailsTag(text_);
+        if (result) {
+            parseDetail({
+                summaryText_: result.titleText,
+                contentText_: result.contentText,
+                isOpen_: result.isOpen,
+                raw_: result,
+                parentRenderData_: parentRenderData_,
+                rootRenderData_: rootRenderData_,
+            });
+            return addlineBrBr({
+                text_: text_.slice(result.end),
+                parentRenderData_,
+            });
+        }
+    }
     if (text_.startsWith("#") || text_.startsWith(CursorMarker + "#")) {
         const headerText = getHeaderAreaText(text_);
 
@@ -252,14 +256,20 @@ export const parseBlock = ({
                 rootRenderData_,
             );
         } else {
-            parentRenderData_.children_.push({
+            // The caret marker is not text: report it, keep it out of text_.
+            const cursorIndex = html.indexOf(CursorMarker);
+            const htmlData: RenderData = {
                 htmlType_: MarkdownType.HTML,
                 tagName_: "div",
-                text_: html,
+                text_: html.replace(CursorMarker, ""),
                 uuid_: nanoid8(),
                 mdSymbols_: [],
                 htmlProps_: {},
-            });
+            };
+            if (cursorIndex !== -1) {
+                onCursorFound?.({ uuid: htmlData.uuid_, offset: cursorIndex });
+            }
+            parentRenderData_.children_.push(htmlData);
         }
 
         return addlineBrBr({

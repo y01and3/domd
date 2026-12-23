@@ -8,6 +8,7 @@ import {
 } from "../type";
 import { MarkdownType } from "../type/enum";
 import { getCursorInfoByParseData } from "../model/cursor/getCursorInfoByParseData";
+import { getCursorRangeByParseData } from "../model/cursor/getCursorRangeByParseData";
 import { getNodeInfo } from "../model/tree/getNodeInfo";
 import { getRenderDataById } from "../model/tree/getRenderDataById";
 import { toMarkdown } from "../model/serialize/toMarkdown";
@@ -794,6 +795,24 @@ export class EditorController {
                     parentNodeData?.htmlType_ === MarkdownType.TD
                 ) {
                     this.insertTableCellBreak_(renderUUID, offset);
+                } else if (parentNodeData?.htmlType_ === MarkdownType.Summary) {
+                    // A summary is one line: Enter moves to the content
+                    // instead of splitting (a split degrades the block to HTML).
+                    const detailData = this.getParent_(parentNodeData, 1);
+                    const summaryIndex =
+                        detailData?.children_.indexOf(parentNodeData) ?? -1;
+                    const start = getCursorRangeByParseData(
+                        detailData?.children_[summaryIndex + 2],
+                    )?.startCursorInfo;
+                    if (summaryIndex !== -1 && start) {
+                        // A caret move, not an edit: no undo entry.
+                        this._editorStore_.setCursorInfo_(
+                            start,
+                            null,
+                            CursorSource.Model,
+                            true,
+                        );
+                    }
                 } else if (renderData.htmlType_ === MarkdownType.PreEmpty) {
                     // Enter typed right after a ``` fence opener
                     this._editorStore_.chainProduceParsedData_((chain) => {

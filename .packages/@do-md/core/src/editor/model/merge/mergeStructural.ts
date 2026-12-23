@@ -41,11 +41,11 @@ import {
  * "special-case the first block's uuid" path for P/Header now goes through this
  * same table).
  *
- * Currently enabled for the Table family + the Pre family. Lists (li/Ul/Ol),
- * blockquotes and Detail still take the caller's whole-block splice fallback —
- * each has structure of its own (autofill, hidden rows), so add them to
- * STRUCTURAL_TYPES one at a time as they are verified (the mechanism itself is
- * generic; adding the type is all it takes to enable it).
+ * Currently enabled for the Table family, the Pre family and Detail/Summary.
+ * Lists (li/Ul/Ol) and blockquotes still take the caller's whole-block splice
+ * fallback — each has structure of its own (autofill, hidden rows), so add
+ * them to STRUCTURAL_TYPES one at a time as they are verified (the mechanism
+ * itself is generic; adding the type is all it takes to enable it).
  */
 
 type Node = RenderData | ParentRenderData;
@@ -72,6 +72,8 @@ const STRUCTURAL_TYPES = new Set<MarkdownType>([
     MarkdownType.TH,
     MarkdownType.Pre,
     MarkdownType.PreCode,
+    MarkdownType.Detail,
+    MarkdownType.Summary,
 ]);
 
 /** htmlProps keys derived from per-parse uuids — excluded from equality
@@ -314,8 +316,8 @@ const mergeStructuralNode = (
  * parser onto the kept tree through `remap`.
  * - P: the block is itself an inline container;
  * - H1~H6 (same level on both sides): [MdSymbol, wrapper] — merge the wrapper;
- * - Table / Pre: the generic structural recursion (row / column / code-line
- *   granularity, span granularity inside a cell).
+ * - Table / Pre / Detail: the generic structural recursion (row / column /
+ *   code-line granularity, span granularity inside a cell).
  * Everything else (a changed block type, a block split, li, lists, blockquotes)
  * falls back to the caller's whole-block splice.
  */
@@ -372,7 +374,8 @@ export const mergeParsedBlock = (
 
     if (
         oldBlock.htmlType_ === MarkdownType.Table ||
-        oldBlock.htmlType_ === MarkdownType.Pre
+        oldBlock.htmlType_ === MarkdownType.Pre ||
+        oldBlock.htmlType_ === MarkdownType.Detail
     ) {
         return mergeStructuralNode(oldBlock, newBlock, map);
     }

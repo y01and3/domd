@@ -1220,12 +1220,14 @@ export const editorStateChainable = (
                                 (insertCursor ? CursorMarker : "") +
                                 curText;
                             lastRenderDataId = lastRenderData.uuid_;
+                            parent.children_.splice(index, 2);
                         }
-                        parent.children_.splice(index, 2);
                     }
                 } else {
                     const preSlibling = draftPreSlibling;
                     const lastRenderData = getLastRender(preSlibling);
+                    // No render block to merge into (a hidden span): keep the
+                    // block, or its text is lost.
                     if (lastRenderData) {
                         const lastText = toMarkdown(lastRenderData);
                         const curText = toMarkdown(parent.children_[index]);
@@ -1234,8 +1236,8 @@ export const editorStateChainable = (
                             (insertCursor ? CursorMarker : "") +
                             curText;
                         lastRenderDataId = lastRenderData.uuid_;
+                        parent.children_.splice(index, 1);
                     }
-                    parent.children_.splice(index, 1);
                 }
             }
             if (lastRenderDataId) {
