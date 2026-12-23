@@ -627,6 +627,59 @@ export const parseInline = ({
                 }
                 return "";
             }
+            case "_": {
+                // `_` / `__` / `___`: the `*` matcher plus CommonMark's intraword
+                // rule, so `snake_case` and `中_文` stay literal.
+                if (
+                    parseText_[charIndex - 1] === "_" ||
+                    isWordCharBefore(parseText_, charIndex)
+                ) {
+                    break;
+                }
+                let symbol = "";
+                let nextSymbolIndex = -1;
+                while (
+                    symbol.length < 3 &&
+                    parseText_[charIndex + symbol.length] === "_"
+                ) {
+                    const newSymbol = `${symbol}_`;
+                    const newNextSymbolIndex = findUnderscoreClose(
+                        parseText_,
+                        newSymbol,
+                        charIndex + newSymbol.length + 1,
+                    );
+                    if (newNextSymbolIndex === -1) break;
+                    symbol = newSymbol;
+                    nextSymbolIndex = newNextSymbolIndex;
+                }
+
+                if (nextSymbolIndex === -1) break;
+
+                createMarkdownData({
+                    parseText_: parseText_,
+                    renderData_: renderData_,
+                    symbol_: symbol,
+                    charIndex_: charIndex,
+                    nextSymbolIndex_: nextSymbolIndex,
+                    markdownType_:
+                        symbol.length === 1
+                            ? MarkdownType.Em
+                            : symbol.length === 2
+                              ? MarkdownType.Bold
+                              : MarkdownType.EmBold,
+                    checkDeep_: true,
+                });
+
+                // Extract remaining characters and continue processing
+                parseText_ = parseText_.slice(nextSymbolIndex + symbol.length);
+                if (parseText_.length) {
+                    return parseInline({
+                        parseText_: parseText_,
+                        renderData_: renderData_,
+                    });
+                }
+                return "";
+            }
             case "!": {
                 if (imgReg.test(parseText_.slice(charIndex))) {
                     const imgMarkdown = parseText_
@@ -1219,6 +1272,29 @@ export const parseInline = ({
     }
 
     return parseText_;
+};
+
+// Letter or digit right before / at `i`. The 2-char slices keep surrogate
+// pairs whole, so `𠀀_x_𠀀` counts as intraword too.
+const isWordCharBefore = (text: string, i: number): boolean =>
+    /[\p{L}\p{N}]$/u.test(text.slice(Math.max(0, i - 2), i));
+const isWordCharAt = (text: string, i: number): boolean =>
+    /^[\p{L}\p{N}]/u.test(text.slice(i, i + 2));
+
+// Next `symbol` from `from` whose whole `_` run is not followed by a letter
+// or digit (CommonMark: an `_` run cannot close intraword).
+const findUnderscoreClose = (
+    text: string,
+    symbol: string,
+    from: number,
+): number => {
+    for (let i = text.indexOf(symbol, from); i !== -1; ) {
+        let end = i + symbol.length;
+        while (text[end] === "_") end += 1;
+        if (!isWordCharAt(text, end)) return i;
+        i = text.indexOf(symbol, end);
+    }
+    return -1;
 };
 
 // Match a bare URL at `start`, returning the URL with trailing punctuation
