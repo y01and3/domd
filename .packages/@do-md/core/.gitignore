@@ -92,3 +92,4 @@ scripts/verify-table-align/out.mjs
 scripts/verify-inline-rules/out.mjs
 scripts/verify-details/out.mjs
 scripts/verify-indented-code/out.mjs
+scripts/verify-footnotes/out.mjs

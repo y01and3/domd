@@ -9,6 +9,10 @@ import { nanoid8 } from "@do-md/utils";
 import { CursorMarker } from "../../editor/constant";
 import { getHeaderAreaText } from "../gettext/getHeaderAreaText";
 import { getCodeAreaText } from "../gettext/getCodeAreaText";
+import {
+    FOOTNOTE_GATE_REG,
+    getFootnoteDefAreaText,
+} from "../gettext/getFootnoteDefAreaText";
 import { getParseContext } from "../parseMarkdown";
 import { getULAreaText } from "../gettext/getULAreaText";
 import { getBlockquoteAreaText } from "../gettext/getBlockquoteAreaText";
@@ -86,6 +90,11 @@ export const parseP = ({
             const olText = getOLAreaText(line);
 
             if (olText) {
+                break;
+            }
+            pLines.push(line);
+        } else if (FOOTNOTE_GATE_REG.test(line)) {
+            if (getFootnoteDefAreaText(line)) {
                 break;
             }
             pLines.push(line);

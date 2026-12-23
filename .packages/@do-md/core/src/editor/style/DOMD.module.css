@@ -208,6 +208,26 @@
     box-sizing: border-box;
 }
 
+.FootnoteDef {
+    white-space: pre-wrap;
+    orphans: 4;
+    word-wrap: break-word;
+    line-height: 1.625;
+    margin-bottom: 1rem;
+    font-size: 0.875em;
+    color: var(--domd-blockquote-text);
+}
+
+/* The label shows as a prefix; the raw `[^label]: ` shows only while editing. */
+.FootnoteDef::before {
+    content: attr(data-footnote-label);
+    margin-right: 0.5em;
+}
+
+.FootnoteDef:has(> .MdSymbol[data-active="true"])::before {
+    content: none;
+}
+
 .P {
     outline: none;
     white-space: pre-wrap;

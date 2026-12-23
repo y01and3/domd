@@ -33,6 +33,11 @@ import { getParseContext } from "../parseMarkdown";
 import { createEmptyP } from "../create-render-data/createEmptyP";
 import { getIndentedCodeAreaText } from "../gettext/getIndentedCodeAreaText";
 import { parseIndentedCode } from "./parseIndentedCode";
+import {
+    FOOTNOTE_GATE_REG,
+    getFootnoteDefAreaText,
+} from "../gettext/getFootnoteDefAreaText";
+import { parseFootnoteDef } from "./parseFootnoteDef";
 
 const INDENTED_START_REG = new RegExp(`^${CursorMarker}?[ \\t]`);
 
@@ -267,6 +272,20 @@ export const parseBlock = ({
 
             return addlineBrBr({
                 text_: textDraft,
+                parentRenderData_,
+            });
+        }
+    }
+
+    if (FOOTNOTE_GATE_REG.test(text_)) {
+        const footnoteText = getFootnoteDefAreaText(text_);
+        if (footnoteText) {
+            parseFootnoteDef({
+                text_: footnoteText,
+                parentRenderData_: parentRenderData_,
+            });
+            return addlineBrBr({
+                text_: text_.slice(footnoteText.length),
                 parentRenderData_,
             });
         }

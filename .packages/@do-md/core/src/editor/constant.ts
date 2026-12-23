@@ -40,6 +40,8 @@ export const HtmlTags: Record<keyof typeof MarkdownType, React.ElementType> = {
 
     [MarkdownType.Blockquote]: "blockquote",
 
+    [MarkdownType.FootnoteDef]: "div",
+
     [MarkdownType.P]: "p",
     [MarkdownType.EmptyP]: "p",
 

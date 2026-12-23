@@ -61,6 +61,7 @@ const HEADER_TYPES = new Set<MarkdownType>([
     MarkdownType.H4,
     MarkdownType.H5,
     MarkdownType.H6,
+    MarkdownType.FootnoteDef,
 ]);
 
 const STRUCTURAL_TYPES = new Set<MarkdownType>([

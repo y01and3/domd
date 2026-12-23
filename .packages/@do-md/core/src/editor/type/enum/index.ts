@@ -10,6 +10,8 @@ export enum MarkdownType {
 
     Blockquote = "Blockquote",
 
+    FootnoteDef = "FootnoteDef",
+
     P = "P",
     EmptyP = "EmptyP",
 
