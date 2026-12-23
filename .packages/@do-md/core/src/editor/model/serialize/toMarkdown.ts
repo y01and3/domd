@@ -12,6 +12,7 @@ import {
 // bodies, which is safe under ESM live bindings.
 import { serializeInlineWithFormat } from "../format/serializeInlineWithFormat";
 import { encodeCellBreaks } from "../../../data-parse/hardBreak";
+import type { TableAlign } from "../../../data-parse/parse/parseTable";
 
 /**
  * The one serializer from a RenderData tree to markdown text — the outbound
@@ -66,6 +67,15 @@ export const toMarkdown = (
         // two-column table).
         const markerFreeLength = (text: string) =>
             text.split(CursorMarker).join("").length;
+        // Column alignment lives on the header cells (parseTable). The
+        // delimiter needs room for its colons, and at least one `-`.
+        const aligns = headerChildren.map(
+            (th) =>
+                (th.htmlProps_?.style as { textAlign?: TableAlign } | undefined)
+                    ?.textAlign,
+        );
+        const minDelimiterWidth = (colIndex: number) =>
+            aligns[colIndex] === "center" ? 3 : aligns[colIndex] ? 2 : 1;
         const columnsMaxLength = headerChildrenText.map((_, colIndex) => {
             const headerLength = markerFreeLength(
                 headerChildrenText[colIndex] || "",
@@ -73,8 +83,20 @@ export const toMarkdown = (
             const bodyLengths = bodyEntries.map((entry) =>
                 markerFreeLength(entry.cells?.[colIndex] || ""),
             );
-            return Math.max(headerLength, ...bodyLengths);
+            return Math.max(
+                minDelimiterWidth(colIndex),
+                headerLength,
+                ...bodyLengths,
+            );
         });
+        const delimiterCell = (length: number, colIndex: number) =>
+            aligns[colIndex] === "center"
+                ? ":" + "-".repeat(length - 2) + ":"
+                : aligns[colIndex] === "left"
+                  ? ":" + "-".repeat(length - 1)
+                  : aligns[colIndex] === "right"
+                    ? "-".repeat(length - 1) + ":"
+                    : "-".repeat(length);
         // Add the markers' own length back into the padEnd target: a marker
         // takes up no visible width.
         const padCell = (text: string, colIndex: number) =>
@@ -84,7 +106,7 @@ export const toMarkdown = (
             );
 
         const headerText = `| ${headerChildrenText.map(padCell).join(" | ")} |`;
-        const separatorLine = `| ${columnsMaxLength.map((length) => "-".repeat(length)).join(" | ")} |`;
+        const separatorLine = `| ${columnsMaxLength.map(delimiterCell).join(" | ")} |`;
         const bodyTexts = bodyEntries.map((entry) =>
             entry.cells
                 ? `| ${entry.cells.map(padCell).join(" | ")} |`

@@ -292,6 +292,17 @@ const mergeStructuralNode = (
             bumpDomVersion(oc[prefix + nMidLen]);
         }
     }
+    // A kept node takes the new node's non-uuid props (table alignment), or
+    // an alignment-only edit is lost and toMarkdown reads the stale value.
+    if (!propsEqual(oldNode.htmlProps_, newNode.htmlProps_)) {
+        const oldProps = oldNode.htmlProps_ || {};
+        const kept: NonNullable<Node["htmlProps_"]> = { ...newNode.htmlProps_ };
+        for (const key of UUID_DERIVED_PROPS) {
+            if (key in oldProps) kept[key] = oldProps[key];
+            else delete kept[key];
+        }
+        oldNode.htmlProps_ = kept;
+    }
     remap.set(newNode.uuid_, oldNode.uuid_);
     return true;
 };

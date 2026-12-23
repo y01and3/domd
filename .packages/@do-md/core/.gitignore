@@ -88,4 +88,5 @@ scripts/verify-inline-br/out.mjs
 scripts/verify-inline-br/caret-out/
 scripts/verify-paragraph-lines/out.mjs
 scripts/verify-underscore/out.mjs
+scripts/verify-table-align/out.mjs
 scripts/verify-inline-rules/out.mjs
