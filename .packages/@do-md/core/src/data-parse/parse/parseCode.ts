@@ -101,9 +101,11 @@ export function parseCode({ text_ }: ParseCodeProps) {
         } else {
             lineRenderData.htmlProps_.className = `language-plain`;
         }
-        // The caret marker may sit right after the closer (a typed `$$`
-        // closes the block); the cursor is already reported above.
-        const symbolEnd = secondLineTexts.pop()?.replace(CursorMarker, "");
+        // The caret marker may sit right after the closer (a typed closing
+        // fence); it must not stay in the closer's text.
+        const endLine = secondLineTexts.pop() ?? "";
+        const caretAfterCloser = endLine.includes(CursorMarker);
+        const symbolEnd = endLine.replace(CursorMarker, "");
 
         let codeText = secondLineTexts
             .map((text) => {
@@ -166,6 +168,13 @@ export function parseCode({ text_ }: ParseCodeProps) {
             onCursorFound?.({
                 uuid: codeRender.uuid_,
                 offset: cursorIndex,
+            });
+        } else if (caretAfterCloser) {
+            // The fence lines render no DOM, so the Pre-level offset reported
+            // above has no DOM position: put the caret at the code's end.
+            onCursorFound?.({
+                uuid: codeRender.uuid_,
+                offset: codeText.length,
             });
         }
 

@@ -50,6 +50,7 @@ import { EditorStoreProvider } from "../../src/editor/store";
 import { EditorController } from "../../src/editor/controller/EditorController";
 import { checkNeedRender } from "../../src/editor/controller/lib/checkDomNeedRender";
 import CodeAreaElement from "../../src/editor/render/react/components/Renderer/elements/CodeAreaElement";
+import Renderer from "../../src/editor/render/react/components/Renderer";
 import InlineRuleSpanElement from "../../src/editor/render/react/components/Renderer/elements/InlineRuleSpanElement";
 
 type Store = InstanceType<typeof EditorStore>;
@@ -421,6 +422,123 @@ const closeTyped = (name: string, input: string, typed: string, viaDom: boolean)
 closeTyped("closer typed", "$$\nx^2\n$", "$", false);
 closeTyped("closer typed whole", "$$\nx^2\n", "$$", false);
 closeTyped("closer typed, controller", "$$\nx^2\n$", "$", true);
+// The caret must map back into the new Pre's DOM after a typed closer. The
+// fence lines render no DOM, so an offset counting them is past the DOM text.
+/** Server-rendered markup → a minimal DOM tree, enough for the caret replay. */
+const parseHtml = (html: string) => {
+    const decode = (t: string) =>
+        t.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#x27;/g, "'").replace(/&amp;/g, "&");
+    class MiniNode {
+        childNodes: any[] = [];
+        parentNode: any = null;
+        get parentElement() {
+            return this.parentNode;
+        }
+        get nextSibling() {
+            const siblings = this.parentNode?.childNodes ?? [];
+            return siblings[siblings.indexOf(this) + 1] ?? null;
+        }
+    }
+    class MiniText extends MiniNode {
+        nodeType = 3;
+        constructor(public textContent: string) {
+            super();
+        }
+    }
+    class MiniElement extends MiniNode {
+        nodeType = 1;
+        attrs: Record<string, string> = {};
+        constructor(public tagName: string) {
+            super();
+        }
+        get textContent(): string {
+            return this.childNodes.map((c) => c.textContent).join("");
+        }
+        getAttribute(name: string) {
+            return this.attrs[name] ?? null;
+        }
+        hasAttribute(name: string) {
+            return name in this.attrs;
+        }
+        /** `[attr]` selectors only. */
+        closest(sel: string) {
+            let el: any = this;
+            while (el && el.hasAttribute) {
+                if (el.hasAttribute(sel.slice(1, -1))) return el;
+                el = el.parentNode;
+            }
+            return null;
+        }
+        querySelectorAll(sel: string): any[] {
+            const out: any[] = [];
+            const walk = (n: any) => {
+                for (const c of n.childNodes) {
+                    if (c.nodeType === 1) {
+                        if (c.hasAttribute(sel.slice(1, -1))) out.push(c);
+                        walk(c);
+                    }
+                }
+            };
+            walk(this);
+            return out;
+        }
+        contains(n: any) {
+            for (let cur = n; cur; cur = cur.parentNode) if (cur === this) return true;
+            return false;
+        }
+    }
+    const root = new MiniElement("DIV");
+    let cur: any = root;
+    for (const m of html.matchAll(/<(\/?)([a-zA-Z0-9]+)((?:[^>"]|"[^"]*")*?)(\/?)>|([^<]+)/g)) {
+        if (m[5] !== undefined) {
+            const t = new MiniText(decode(m[5]));
+            t.parentNode = cur;
+            cur.childNodes.push(t);
+        } else if (m[1]) {
+            cur = cur.parentNode ?? root;
+        } else {
+            const el = new MiniElement(m[2].toUpperCase());
+            el.parentNode = cur;
+            cur.childNodes.push(el);
+            for (const a of m[3].matchAll(/([^\s=]+)(?:="([^"]*)")?/g)) el.attrs[a[1]] = decode(a[2] ?? "");
+            if (!m[4] && !["br", "img", "input", "hr"].includes(m[2].toLowerCase())) cur = el;
+        }
+    }
+    return root;
+};
+const replayIn = (name: string, s: Store, want: string) => {
+    const pre = find(s, "Pre");
+    check(`${name}: Pre found`, !!pre, sig(s.renderData_));
+    if (!pre) return;
+    const html = renderToStaticMarkup(
+        createElement(EditorStoreProvider as any, { store: s }, createElement(Renderer as any, { parsedData: pre })),
+    );
+    const calls: any[] = [];
+    g.document = {
+        getSelection: () => ({
+            rangeCount: 0,
+            isCollapsed: true,
+            anchorNode: null,
+            collapse: (node: any, offset: number) => calls.push([node, offset]),
+            removeAllRanges: () => calls.push([null, 0]),
+        }),
+    };
+    new EditorController({ textAreaDom: parseHtml(html) as any, editorStore: s }).replayCursor_();
+    const [node, offset] = calls[calls.length - 1] ?? [];
+    check(`${name}: caret placed on text`, node?.nodeType === 3, { calls: calls.length, node: node?.tagName ?? node });
+    check(`${name}: at the code's end`, node?.textContent === want && offset === want.length, {
+        text: node?.textContent,
+        offset,
+    });
+};
+safe("closer typed, caret replay", () => {
+    const s = loadM("$$\nx^2\n$");
+    const p = find(s, "P");
+    withCaret(p.uuid_, "$$\nx^2\n$$", 9);
+    new EditorController({ textAreaDom: {} as any, editorStore: s }).parseInCursor_();
+    check("closer typed, caret replay: text", md(s) === "$$\nx^2\n$$", md(s));
+    replayIn("closer typed, caret replay", s, "x^2");
+});
 safe("code top bar", () => {
     const s = loadM(mathInput);
     const pre = find(s, "Pre");

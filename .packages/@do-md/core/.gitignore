@@ -97,3 +97,5 @@ scripts/verify-math/out.mjs
 scripts/verify-math/out.css
 scripts/verify-code-footer/out.mjs
 scripts/verify-code-footer/out.css
+scripts/verify-fence-caret/out.mjs
+scripts/verify-fence-caret/out.css
