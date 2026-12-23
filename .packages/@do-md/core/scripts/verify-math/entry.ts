@@ -397,6 +397,30 @@ viaController("enter", "x", 1, (c) => c.handleEnterInCursor_(false), `$$\nx\n${Z
     viaController("enter, beautify", "x", 1, (c) => c.handleEnterInCursor_(false), `$$\nx\n${ZWSP}\n$$`, s);
     check("enter, beautify: lang is math", langs.length === 1 && langs[0] === "math", langs);
 }
+// Typing the closing `$$` turns the paragraph into a Pre; the caret marker
+// sits right after the closer and must not stay in its text.
+const CM = "\uE000";
+const closeTyped = (name: string, input: string, typed: string, viaDom: boolean) =>
+    safe(name, () => {
+        const s = loadM(input);
+        const p = find(s, "P");
+        check(`${name}: P found`, !!p, sig(s.renderData_));
+        if (!p) return;
+        const text = input + typed;
+        if (viaDom) {
+            // The browser path: parseInCursor_ → render trigger → resetTextByUUID_.
+            withCaret(p.uuid_, text, text.length);
+            new EditorController({ textAreaDom: {} as any, editorStore: s }).parseInCursor_();
+        } else {
+            s.insertText(typed, { uuid: p.uuid_, offset: input.length });
+        }
+        check(`${name}: text`, md(s) === text, { got: md(s), want: text });
+        check(`${name}: no CursorMarker`, !md(s).includes(CM) && !sig(s.renderData_).includes(CM), sig(s.renderData_));
+        isMath(name, s, "x^2");
+    });
+closeTyped("closer typed", "$$\nx^2\n$", "$", false);
+closeTyped("closer typed whole", "$$\nx^2\n", "$$", false);
+closeTyped("closer typed, controller", "$$\nx^2\n$", "$", true);
 safe("code top bar", () => {
     const s = loadM(mathInput);
     const pre = find(s, "Pre");

@@ -101,7 +101,9 @@ export function parseCode({ text_ }: ParseCodeProps) {
         } else {
             lineRenderData.htmlProps_.className = `language-plain`;
         }
-        const symbolEnd = secondLineTexts.pop();
+        // The caret marker may sit right after the closer (a typed `$$`
+        // closes the block); the cursor is already reported above.
+        const symbolEnd = secondLineTexts.pop()?.replace(CursorMarker, "");
 
         let codeText = secondLineTexts
             .map((text) => {
