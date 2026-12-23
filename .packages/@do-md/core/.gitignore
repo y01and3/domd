@@ -95,3 +95,5 @@ scripts/verify-indented-code/out.mjs
 scripts/verify-footnotes/out.mjs
 scripts/verify-math/out.mjs
 scripts/verify-math/out.css
+scripts/verify-code-footer/out.mjs
+scripts/verify-code-footer/out.css

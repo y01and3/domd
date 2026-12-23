@@ -1,4 +1,4 @@
-import { memo, useCallback, useRef, useState } from "react";
+import { memo, ReactNode, useCallback, useRef, useState } from "react";
 import styles from "../../../../../../style/DOMD.module.css";
 import { ParentRenderData } from "../../../../../../type";
 import Renderer from "../../index";
@@ -10,9 +10,13 @@ import { getRenderElementProps } from "../../../../../props/getRenderElementProp
 import { useEditorStore } from "../../../../../../store";
 import { MarkdownType } from "../../../../../../type/enum";
 import { indentedCodeContent } from "../../../../../../../data-parse/parse/parseIndentedCode";
+import { viewOnlyProps } from "../../../../../props/viewOnlyProps";
 
 interface Props {
     parsedData: ParentRenderData;
+    /** Host output drawn inside the block after the code (e.g. rendered
+     *  math), wrapped in viewOnlyProps so it never enters the text. */
+    footer?: ReactNode;
 }
 
 interface TopBarProps {
@@ -50,7 +54,7 @@ const PreCodeTopBar = memo(function PreCodeTopBar({
     );
 });
 
-function CodeAreaElement({ parsedData }: Props) {
+function CodeAreaElement({ parsedData, footer }: Props) {
     const props = getRenderElementProps(parsedData);
      const isEditable = useEditorStore((store) => store.isEditable);
     
@@ -96,6 +100,7 @@ function CodeAreaElement({ parsedData }: Props) {
                       ))
                     : parsedData.text_}
             </div>
+            {footer != null && <div {...viewOnlyProps}>{footer}</div>}
         </pre>
     );
 }

@@ -80,6 +80,9 @@ export { MarkdownType } from "./editor/type/enum";
 
 // Renderer component (for plugin use)
 export { default as Renderer } from "./editor/render/react/components/Renderer";
+// The kernel code block, for a renderComponent[MarkdownType.Pre] override that
+// adds a view-only `footer` (rendered output) inside the block.
+export { default as CodeAreaElement } from "./editor/render/react/components/Renderer/elements/CodeAreaElement";
 
 // Toolkit for renderComponent host components (generic — identical for every node
 // type): RenderChildren renders a node's editable content (with the kernel's key
