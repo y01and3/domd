@@ -326,10 +326,6 @@
     &:not(td):not(tr):not(colgroup) {
         visibility: visible;
     }
-
-    &[open] svg {
-        transform: rotate(0);
-    }
 }
 
 .Summary {
@@ -343,9 +339,31 @@
     }
 
     &:empty:not(:focus):after {
-        content: "Toggle";
+        content: var(--domd-summary-placeholder, "Toggle");
         color: var(--domd-placeholder);
     }
+}
+
+/*
+ * Disclosure marker: display:block drops the native one, so draw it.
+ * Top-level rules (no nesting) so Chrome 111 / Safari 16.4 still apply them.
+ */
+.Summary::before {
+    content: "";
+    position: absolute;
+    left: -14px;
+    top: 0.5lh;
+    width: 0;
+    height: 0;
+    border-left: 0.4em solid var(--domd-placeholder-text);
+    border-block: 0.25em solid transparent;
+    transform: translateY(-50%);
+    transform-origin: 33% 50%;
+    pointer-events: none;
+}
+
+.Detail[open] > .Summary::before {
+    transform: translateY(-50%) rotate(90deg);
 }
 
 .EmptyDetailContent {
@@ -359,7 +377,7 @@
     margin-bottom: 0.25rem;
 
     &:empty:not(:focus):after {
-        content: "Empty toggle";
+        content: var(--domd-details-empty-placeholder, "Empty toggle");
         color: var(--domd-placeholder);
     }
 }

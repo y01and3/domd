@@ -7,6 +7,7 @@
  * marker never lands in the text, Backspace at the content start keeps the
  * content, and Enter in the summary moves the caret instead of splitting.
  */
+import { readFileSync } from "node:fs";
 import { EditorStore } from "../../src/editor/store";
 import { toMarkdown } from "../../src/editor/model/serialize/toMarkdown";
 import { ParentRenderData } from "../../src/editor/type";
@@ -219,6 +220,24 @@ check("undo", md(undoStore) === BASE, md(undoStore));
             want: first.uuid_,
         });
     }
+}
+
+// CSS source (headless can't render): marker rules and label variables.
+{
+    const css = readFileSync("src/editor/style/DOMD.module.css", "utf8");
+    check(
+        "css: summary placeholder variable",
+        css.includes('content: var(--domd-summary-placeholder, "Toggle");'),
+    );
+    check(
+        "css: empty-body placeholder variable",
+        css.includes('content: var(--domd-details-empty-placeholder, "Empty toggle");'),
+    );
+    check("css: closed marker", /\n\.Summary::before\s*\{[^}]*content:\s*""/.test(css));
+    check(
+        "css: open marker rotates",
+        /\n\.Detail\[open\] > \.Summary::before\s*\{[^}]*rotate\(90deg\)/.test(css),
+    );
 }
 
 rawLog(`details: ${passes} passed, ${failures} failed`);
