@@ -149,7 +149,9 @@ export default defineConfig({
                     "/*! @do-md/core-react | Copyright (C) 2026 Jayden Wang | " +
                     "GPL-3.0-only with additional permissions under GPL section 7 - " +
                     "see LICENSE and LICENSE-EXCEPTIONS.md | " +
-                    "https://github.com/do-md/domd */",
+                    "https://github.com/do-md/domd" +
+                    " | Modified by Scribble (y01and3), 2026-12-23 and later — source: https://github.com/y01and3/domd/tree/scribble" +
+                    " */",
             },
         } as any,
         // es2020 rather than es2015: the source uses ?. / ?? in 212 places, which
