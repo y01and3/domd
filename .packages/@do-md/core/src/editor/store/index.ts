@@ -41,7 +41,6 @@ import { getParentAndIndex } from "../model/tree/getParentAndIndex";
 import { getNodeInfo } from "../model/tree/getNodeInfo";
 import { getRenderDataById } from "../model/tree/getRenderDataById";
 import { getTopLevelRenderDataById } from "../model/tree/getTopLevelRenderDataById";
-import { inlineFormatHasStarConflict } from "../model/format/inlineFormatHasStarConflict";
 import { computeFormatState } from "../model/format/computeFormatState";
 import { isInlineRangeFullyMarked } from "../model/format/isInlineRangeFullyMarked";
 import { wrapTextWithMarks } from "../model/format/wrapTextWithMarks";
@@ -2567,14 +2566,20 @@ export class EditorStore extends ZenithStore<StoreState> {
             | undefined;
         if (!block) return;
 
+        // Same gate as the collapsed path: no change in a code block, on a
+        // range of symbols only, or where the toggle would force two star
+        // groups together (inlineFormatHasStarConflict).
+        const { can } = computeFormatState(
+            this.renderData_,
+            { uuid: a.uuid, offset: lo },
+            { uuid: a.uuid, offset: hi },
+            this._inlineRules_.hasHighlight_,
+        )[mark];
+        if (!can) return;
+
         const op = isInlineRangeFullyMarked(block, lo, hi, mark)
             ? "strip"
             : "add";
-
-        // bold/italic share `*`; toggling across discontinuous runs can force
-        // adjacent star-delimiter groups our greedy parser mis-nests. Rather
-        // than write a mangled result, swallow the op (no change).
-        if (inlineFormatHasStarConflict(block, lo, hi, { mark, op })) return;
 
         this.chainProduceParsedData_((chain) => {
             chain.formatInline_(

@@ -647,5 +647,15 @@ safe("render trigger", () => {
     check("render trigger: plain text", checkNeedRender(fakeElement("u", "x") as any, null) === false);
 });
 
+safe("format in a $$ block", () => {
+    for (const mark of ["bold", "italic", "strike", "underline"] as const) {
+        const input = "$$\nx + y\n$$";
+        const s = loadM(input);
+        const uuid = find(s, "PreCode")?.uuid_;
+        s.format(mark, [{ uuid, offset: 0 }, { uuid, offset: 1 }]);
+        check(`format in a $$ block, ${mark}: untouched`, !!uuid && md(s) === input, md(s));
+    }
+});
+
 rawLog(`math: ${passes} passed, ${failures} failed`);
 if (failures) process.exitCode = 1;

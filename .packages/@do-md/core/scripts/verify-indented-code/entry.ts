@@ -350,5 +350,15 @@ viaController(
     }
 }
 
+{
+    for (const mark of ["bold", "italic", "strike", "highlight", "underline"] as const) {
+        const input = "    code here\n    more";
+        const s = load(input);
+        const uuid = find(s, "PreCode")?.uuid_;
+        s.format(mark, [{ uuid, offset: 4 }, { uuid, offset: 8 }]);
+        check(`format in indented code, ${mark}: untouched`, !!uuid && md(s) === input, md(s));
+    }
+}
+
 rawLog(`indented-code: ${passes} passed, ${failures} failed`);
 if (failures) process.exitCode = 1;
