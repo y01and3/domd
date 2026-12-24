@@ -75,9 +75,10 @@ const decomposeInlineItemsUncached = (
     let sp = 0;
 
     const pushText = (text: string, marks: Set<InlineFormatMark>) => {
+        // One item per code point; offsets count UTF-16 units (an emoji is 2).
         for (const ch of text) {
-            items.push({ text: ch, marks: new Set(marks), sp, len: 1 });
-            sp += 1;
+            items.push({ text: ch, marks: new Set(marks), sp, len: ch.length });
+            sp += ch.length;
         }
     };
     const pushAtomic = (
