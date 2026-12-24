@@ -44,6 +44,8 @@ const roundTrip = (name: string, md: string, shape?: string) => {
     return store;
 };
 
+import { EditorController } from "../../src/editor/controller/EditorController";
+
 type Store = InstanceType<typeof EditorStore>;
 const md = (s: Store) => toMarkdown(s.renderData_);
 const all = (n: any): any[] => [n, ...(n.children_ || []).flatMap(all)];
@@ -272,6 +274,72 @@ safe("format undo", () => {
     s.undo();
     check("format undo: text back", md(s) === "[^1]: note body", md(s));
 });
+
+// —— typing over or deleting text right after the label keeps the label ——
+class FakeElement {
+    nodeType = 1;
+    parentElement = null;
+    childNodes: any[] = [];
+    constructor(
+        public uuid: string,
+        public text: string,
+    ) {
+        this.childNodes = [{ nodeType: 3, textContent: text, childNodes: [] }];
+    }
+    closest = (sel: string) => (sel.includes("data-render-id") ? this : null);
+    getAttribute = () => this.uuid;
+    hasAttribute = () => false;
+    querySelector = () => null;
+    querySelectorAll = () => [];
+}
+/** One edit through the controller; the selection runs from the note's `from` to `to` of `last`. */
+const over = (name: string, input: string, from: number, to: number, inputType: "insertText" | "deleteContentForward", want: string, last = "FootnoteDef") =>
+    safe(name, () => {
+        const g = globalThis as any;
+        g.Node = { ELEMENT_NODE: 1, TEXT_NODE: 3 };
+        g.HTMLElement = FakeElement;
+        const s = load(input);
+        const [a, b] = ["FootnoteDef", last].map((type) => find(s, type));
+        const start = new FakeElement(a.uuid_, toMarkdown(a));
+        const end = a === b ? start : new FakeElement(b.uuid_, toMarkdown(b));
+        const rangeTo = (endContainer: FakeElement, endOffset: number) => ({
+            collapsed: endContainer === start && endOffset === from,
+            startContainer: start,
+            startOffset: from,
+            endContainer,
+            endOffset,
+            commonAncestorContainer: start,
+            setStart() {},
+            setEnd() {},
+            cloneRange: () => {
+                let text = "";
+                return {
+                    selectNodeContents: (node: FakeElement) => (text = node.text),
+                    setEnd: (_: unknown, offset: number) => (text = text.slice(0, offset)),
+                    toString: () => text,
+                    commonAncestorContainer: start,
+                };
+            },
+        });
+        const range = rangeTo(end, to);
+        const live = inputType === "insertText" ? range : rangeTo(start, from);
+        g.document = {
+            getSelection: () => ({ rangeCount: 1, isCollapsed: live.collapsed, anchorNode: null, getRangeAt: () => live }),
+            createRange: () => range,
+        };
+        const c = new EditorController({ textAreaDom: { querySelector: () => null } as any, editorStore: s });
+        (c as any).handleBeforeInput_({ inputType, data: "Z", preventDefault() {}, getTargetRanges: () => [range] });
+        check(name, md(s) === want, { got: md(s), want });
+    });
+over("type over the first word", "[^1]: he b", 6, 8, "insertText", "[^1]: Z b");
+over("type over the whole note", "[^1]: he b", 6, 10, "insertText", "[^1]: Z");
+over("delete the first word", "[^1]: he b", 6, 8, "deleteContentForward", "[^1]:  b");
+over("delete the whole note", "[^1]: he b", 6, 10, "deleteContentForward", "[^1]: ");
+over("type over the first word, in a quote", "> [^1]: he b", 6, 8, "insertText", "> [^1]: Z b");
+over("type over the first word, long label", "[^note]: he b", 9, 11, "insertText", "[^note]: Z b");
+over("type over the note into the next block", "[^1]: he\n\nnext", 6, 2, "insertText", "[^1]: Zxt", "P");
+over("delete in an empty note", "[^1]: \n\n# next", 6, 0, "deleteContentForward", "# next", "H1");
+over("type over the label too", "[^1]: he b", 0, 8, "insertText", "Z b");
 
 rawLog(`footnotes: ${passes} passed, ${failures} failed`);
 if (failures) process.exitCode = 1;

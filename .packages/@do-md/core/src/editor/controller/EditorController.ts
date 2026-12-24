@@ -9,6 +9,7 @@ import {
 import { MarkdownType } from "../type/enum";
 import { getCursorInfoByParseData } from "../model/cursor/getCursorInfoByParseData";
 import { getCursorRangeByParseData } from "../model/cursor/getCursorRangeByParseData";
+import { blockPrefixOf } from "../model/format/inlineItems";
 import { getNodeInfo } from "../model/tree/getNodeInfo";
 import { getRenderDataById } from "../model/tree/getRenderDataById";
 import { toMarkdown } from "../model/serialize/toMarkdown";
@@ -632,7 +633,7 @@ export class EditorController {
             return;
         }
         this._editorStore_.chainProduceParsedData_((chain) => {
-            chain.replaceSelect_(this.adjustSelection_(cursorInfo), "");
+            chain.replaceSelect_(this.adjustEditSelection_(cursorInfo), "");
         });
         this._editorStore_.setPendingInput_(null);
         this._editorStore_.updatePaddingMdSybolsAfterRender_();
@@ -659,7 +660,7 @@ export class EditorController {
         if (cursorInfo.length !== 2) return;
         this._editorStore_.chainProduceParsedData_((chain) => {
             chain.replaceSelect_(
-                this.adjustSelection_(cursorInfo, text),
+                this.adjustEditSelection_(cursorInfo, text),
                 text,
             );
         });
@@ -781,6 +782,31 @@ export class EditorController {
                   uuid: renderUUID,
                   offset,
               }))
+            : adjusted;
+    };
+
+    /**
+     * adjustSelection_ for typing over and deleting. A start right after a
+     * heading's `# ` (or a footnote's label) maps to 0, so that a copy takes
+     * the prefix along; an edit of the text alone leaves the prefix there.
+     * With no text (Delete in an empty heading) the next block replaces it.
+     */
+    private adjustEditSelection_ = (
+        cursors: Parameters<EditorController["adjustCursor_"]>[0][],
+        insertText = "",
+    ): CursorInfo[] => {
+        const adjusted = this.adjustSelection_(cursors, insertText);
+        const { renderUUID, offset } = cursors[0];
+        const node = getRenderDataById(
+            renderUUID,
+            this._editorStore_.renderData_,
+        );
+        const prefix = node ? blockPrefixOf(node) : "";
+        return node &&
+            prefix &&
+            offset === prefix.length &&
+            toMarkdown(node).length > offset
+            ? [{ uuid: renderUUID, offset }, ...adjusted.slice(1)]
             : adjusted;
     };
 
