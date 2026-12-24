@@ -238,6 +238,15 @@ check("undo", md(undoStore) === BASE, md(undoStore));
         "css: open marker rotates",
         /\n\.Detail\[open\] > \.Summary::before\s*\{[^}]*rotate\(90deg\)/.test(css),
     );
+    // The summary reaches under the marker, so a click on it toggles.
+    const rule = (selector: string) => css.split(`\n${selector} {`)[1]?.split("\n}")[0] ?? "";
+    const px = (selector: string, prop: string) =>
+        Number(rule(selector).match(new RegExp(`\\n    ${prop}: (-?\\d+)px;`))?.[1]);
+    const gutter = px(".Detail", "padding-left");
+    check("css: summary covers the marker's gutter", gutter > 0 && px(".Summary", "padding-left") === gutter, gutter);
+    check("css: summary text stays in place", gutter > 0 && px(".Summary", "margin-left") === -gutter, gutter);
+    const left = px(".Summary::before", "left");
+    check("css: marker inside the gutter", left >= 0 && left < gutter, left);
 }
 
 rawLog(`details: ${passes} passed, ${failures} failed`);

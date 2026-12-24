@@ -333,6 +333,10 @@
     position: relative;
     display: block;
     padding: 0;
+    /* Reach under the marker: a click on it is a click on the summary. */
+    /* The 18px pair must match .Detail's padding-left; the marker's left is measured from it. */
+    margin-left: -18px;
+    padding-left: 18px;
 
     &::-webkit-details-marker {
         display: none;
@@ -351,7 +355,7 @@
 .Summary::before {
     content: "";
     position: absolute;
-    left: -14px;
+    left: 4px;
     top: 0.5lh;
     width: 0;
     height: 0;
