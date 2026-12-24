@@ -38,6 +38,7 @@ import { getClosestSpanRenderId } from "./lib/getClosestSpanRenderId";
 import { getIdByRenderDom } from "./lib/getIdByRenderDom";
 import { getVisibleRangeLength } from "./lib/getVisibleRangeLength";
 import { getLineExtent } from "./lib/getLineExtent";
+import { snapshotDom } from "./lib/snapshotDom";
 import { commandKey, foreignCommandKey } from "./lib/commandKey";
 
 import { matchesNewlineKey } from "./lib/matchesNewlineKey";
@@ -125,6 +126,12 @@ export class EditorController {
     private _parentMapEffectCleanup_: () => void;
 
     private _getCopyAs_: () => CopyAs;
+
+    /** The selection a composition is replacing, and how to put its DOM back. */
+    private _composedSelection_: {
+        cursorInfo_: ReturnType<typeof getCursorInfo>;
+        restoreDom_: () => void;
+    } | null = null;
 
     constructor({ textAreaDom, editorStore, getCopyAs }: EditorProps) {
         this._textAreaDom_ = textAreaDom;
@@ -648,7 +655,7 @@ export class EditorController {
      * insert must happen atomically inside one produce; never rely on the
      * intermediate DOM.
      */
-    public replaceSelect_(text: string) {
+    public replaceSelect_(text: string, cursorInfo = getCursorInfo()) {
         // Select-all terminal state: replace the whole document (native select-all
         // usually puts the DOM endpoints on the root container, so getCursorInfo's
         // coordinates are unreliable to begin with).
@@ -656,7 +663,6 @@ export class EditorController {
             this._editorStore_.replaceAllContent_(text);
             return;
         }
-        const cursorInfo = getCursorInfo();
         if (cursorInfo.length !== 2) return;
         this._editorStore_.chainProduceParsedData_((chain) => {
             chain.replaceSelect_(
@@ -1332,12 +1338,9 @@ export class EditorController {
 
     /**
      * Parse the text that has already landed in the DOM.
-     * @param overSelection_ The browser replaced a selection with the text. In
-     * a heading that can take the body's wrapper element out of the DOM, where
-     * React cannot patch around it: replace the block instead of merging.
      * @returns
      */
-    public parseInCursor_(overSelection_ = false) {
+    public parseInCursor_() {
         const cursorInfo = getCursorInfo();
         if (!cursorInfo.length) return;
 
@@ -1355,20 +1358,7 @@ export class EditorController {
                 ) as ParentRenderData;
                 if (!renderData) return;
 
-                if (overSelection_ && blockPrefixOf(renderData)) {
-                    this._editorStore_.chainProduceParsedData_((chain) => {
-                        chain.resetTextByUUID_(
-                            renderUUID,
-                            this._editorStore_.insertCursorMarker_(
-                                getVisibleDomText(renderElement) || "",
-                                index,
-                            ),
-                            renderUUID,
-                        );
-                    });
-                    this._editorStore_.setPendingInput_(null);
-                    this._editorStore_.updatePaddingMdSybolsAfterRender_();
-                } else if (renderData.htmlType_ === MarkdownType.PreCode) {
+                if (renderData.htmlType_ === MarkdownType.PreCode) {
                     const preData = this.getParent_(renderData, 1);
                     // The caret's span at input time is the one the browser
                     // wrote the character into — hand it to the merge for the
@@ -2781,12 +2771,32 @@ export class EditorController {
         // types pinyin → the committed characters come out wrapped). The no-snapshot
         // fallback path clears them inside compositionend.
         this._editorStore_.setDuringComposition_(true);
+        this._composedSelection_ = null;
 
         const cursorInfo = getCursorInfo();
         if (cursorInfo.length !== 1) {
-            // Composition over a selection, or across nodes, is not handled
-            // precisely yet: take the fallback path
+            // Composition over a selection: the browser is about to replace it
+            // natively, across elements and blocks. Remember the selection and
+            // the DOM; compositionend puts the DOM back and edits the model.
             this._editorStore_.setCompositionSnapshot_(null);
+            // The top-level block that holds the selection: with all of a code
+            // block's text selected, Chrome removes the inner element too.
+            const [start, end] = cursorInfo.map(({ renderElement }) => {
+                let el = renderElement;
+                while (
+                    el !== this._textAreaDom_ &&
+                    el.parentElement &&
+                    el.parentElement !== this._textAreaDom_
+                )
+                    el = el.parentElement;
+                return el;
+            });
+            this._composedSelection_ = {
+                cursorInfo_: cursorInfo,
+                restoreDom_: snapshotDom(
+                    start && start === end ? start : this._textAreaDom_,
+                ),
+            };
             return;
         }
 
@@ -2819,8 +2829,11 @@ export class EditorController {
         // strand duringComposition_ = true forever, blocking every future
         // flush and the whole selectionchange sync. Read-only closes the
         // machine but commits nothing; no preventDefault either — the DOM
-        // was never ours to own in that state.
+        // was never ours to own in that state. Except what a composition over a
+        // selection took out of it: React still owns that.
         if (!this._editorStore_.isEditable) {
+            this._composedSelection_?.restoreDom_();
+            this._composedSelection_ = null;
             this._editorStore_.setCompositionSnapshot_(null);
             this._editorStore_.clearPendingFormatMarks_();
             this._editorStore_.setDuringComposition_(false);
@@ -2830,25 +2843,21 @@ export class EditorController {
         const snapshot = this._editorStore_.compositionSnapshot_;
         this._editorStore_.setCompositionSnapshot_(null);
 
-        // No snapshot (composition over a selection / across nodes): take the old
-        // fallback path. Pending format marks cannot be wrapped safely on this path
-        // → clear them.
+        // No snapshot = composition over a selection. The same edit as typing over
+        // it, with what the IME actually committed (empty when cancelled with ESC =
+        // the selection is deleted, matching native). Pending format marks cannot
+        // be wrapped safely on this path → clear them.
         if (!snapshot) {
+            const composed = this._composedSelection_;
+            this._composedSelection_ = null;
             try {
-                // Select-all terminal state + IME (select everything, then start
-                // typing pinyin — a very frequent move for Chinese users): during
-                // composition the IME has already natively removed the selected DOM,
-                // and parseInCursor_ only reparses the caret's block, which would
-                // resurrect the other blocks from the model. Replace the whole
-                // document with e.data instead (what the IME actually committed;
-                // empty when cancelled with ESC = clear everything, matching
-                // native).
-                if (this._editorStore_.cursorInfo_.all_) {
-                    this._editorStore_.replaceAllContent_(e.data || "");
-                    return;
-                }
+                composed?.restoreDom_();
                 this._editorStore_.clearPendingFormatMarks_();
-                this.parseInCursor_(true);
+                // The DOM is the document's again: commit what was typed just
+                // before the selection was made (its offsets count that text).
+                this._editorStore_.setDuringComposition_(false);
+                this._editorStore_.applyPendingText_();
+                this.replaceSelect_(e.data || "", composed?.cursorInfo_ ?? []);
             } finally {
                 this._editorStore_.setDuringComposition_(false);
             }

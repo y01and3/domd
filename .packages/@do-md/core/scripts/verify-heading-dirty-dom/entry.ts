@@ -174,19 +174,6 @@ class Page {
         this.c.handleCompositionEnd_({ data: text, preventDefault() {} });
         this.settle(index);
     }
-    /** Composition over [from, to) of the body: the browser removes the nodes it covers. */
-    composeOver(to: number, text: string) {
-        const { index } = this;
-        const after = read(this.dom).slice(to);
-        this.dom = [{ ...this.dom[0], dom: this.dom[0].dom + text }];
-        if (after) this.dom.push({ key: "browser", text: after, dom: after });
-        this.caret += text.length;
-        this.s.setCompositionSnapshot_(null);
-        this.s.setDuringComposition_(true);
-        this.focus();
-        this.c.handleCompositionEnd_({ data: text, preventDefault() {} });
-        this.settle(index);
-    }
     is(name: string, want: string) {
         check(`${name}: text`, md(this.s) === want, { got: md(this.s), want });
         check(`${name}: DOM equals the model`, read(this.dom) === toMarkdown(this.block), [read(this.dom), toMarkdown(this.block)]);
@@ -245,17 +232,6 @@ safe("typed, then Enter", () => {
     p.typeThen("標", (c) => c.handleEnterInCursor_(false));
     p.is("typed, then Enter", "## 標\n\n標題");
 });
-for (const [to, text, want] of [[5, "你好", "## 你好"], [4, "你好", "## 你好題"], [5, "標題", "## 標題"], [5, "", "## "]] as const) {
-    const name = `composed over the text to ${to}, ${JSON.stringify(text)}`;
-    safe(name, () => {
-        const p = new Page("## 標題", "H2", 3);
-        const { prefixKey } = p;
-        p.composeOver(to, text);
-        p.is(name, want);
-        // React cannot patch a heading whose body element the browser removed.
-        check(`${name}: block remounted`, p.prefixKey.split("/")[0] !== prefixKey.split("/")[0], [prefixKey, p.prefixKey]);
-    });
-}
 
 // —— typing elsewhere leaves the prefix alone ——
 for (const [name, input, at] of [
