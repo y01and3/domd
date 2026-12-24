@@ -15,6 +15,7 @@ import { toMarkdown } from "../model/serialize/toMarkdown";
 import { toPlainText } from "../model/serialize/toPlainText";
 import { getCursorInfo, getCursorInfoOfRange } from "./lib/getCursorInfo";
 import { CursorMarker, ZeroWidthSpace } from "../constant";
+import { flattenLeaves } from "../model/rich/flattenLeaves";
 import { isCursorAfterSymbol } from "../model/rich/isCursorAfterSymbol";
 import { normalizeRichCursorOffset } from "../model/rich/normalizeRichCursorOffset";
 import { isOffsetInCodeSpan } from "../model/rich/isOffsetInCodeSpan";
@@ -631,7 +632,7 @@ export class EditorController {
             return;
         }
         this._editorStore_.chainProduceParsedData_((chain) => {
-            chain.replaceSelect_(cursorInfo.map(this.adjustCursor_), "");
+            chain.replaceSelect_(this.adjustSelection_(cursorInfo), "");
         });
         this._editorStore_.setPendingInput_(null);
         this._editorStore_.updatePaddingMdSybolsAfterRender_();
@@ -657,7 +658,10 @@ export class EditorController {
         const cursorInfo = getCursorInfo();
         if (cursorInfo.length !== 2) return;
         this._editorStore_.chainProduceParsedData_((chain) => {
-            chain.replaceSelect_(cursorInfo.map(this.adjustCursor_), text);
+            chain.replaceSelect_(
+                this.adjustSelection_(cursorInfo, text),
+                text,
+            );
         });
         this._editorStore_.setPendingInput_(null);
         this._editorStore_.updatePaddingMdSybolsAfterRender_();
@@ -734,6 +738,50 @@ export class EditorController {
             uuid: cursor.renderUUID,
             offset: cursor.offset,
         };
+    };
+
+    /**
+     * Both ends of a selection in serialized offsets. adjustCursor_ moves an
+     * end at the block's edge past the symbol beside it, so that a selection
+     * reaching in from outside a construct leaves no symbol behind. With both
+     * ends inside one construct its symbols stay, so neither end moves. The
+     * one exception is the whole text of a construct that fills its block:
+     * unless `insertText` takes its place, the symbols go with it, or a lone
+     * `****` would be left (a horizontal rule once reloaded).
+     */
+    private adjustSelection_ = (
+        cursors: Parameters<EditorController["adjustCursor_"]>[0][],
+        insertText = "",
+    ): CursorInfo[] => {
+        const adjusted = cursors.map(this.adjustCursor_);
+        const [start, end] = cursors;
+        const node =
+            end && start.renderUUID === end.renderUUID
+                ? (getRenderDataById(
+                      end.renderUUID,
+                      this._editorStore_.renderData_,
+                  ) as ParentRenderData | undefined)
+                : undefined;
+        const leaves = node?.children_ ? flattenLeaves(node) : [];
+        const inOneConstruct = leaves.some(
+            ({ start_, end_, data_: { mdSymbols_, uuid_ } }) =>
+                mdSymbols_[1] === uuid_ &&
+                end.offset <= start_ &&
+                leaves.some(
+                    (opening) =>
+                        opening.data_.uuid_ === mdSymbols_[0] &&
+                        opening.end_ <= start.offset &&
+                        (insertText ||
+                            adjusted[0].offset > opening.start_ ||
+                            adjusted[1].offset < end_),
+                ),
+        );
+        return inOneConstruct
+            ? cursors.map(({ renderUUID, offset }) => ({
+                  uuid: renderUUID,
+                  offset,
+              }))
+            : adjusted;
     };
 
     /**
@@ -2845,7 +2893,7 @@ export class EditorController {
             return;
         }
 
-        const cursorInfo = getCursorInfo().map(this.adjustCursor_);
+        const cursorInfo = this.adjustSelection_(getCursorInfo());
 
         if (!cursorInfo.length) return;
 
@@ -2890,7 +2938,7 @@ export class EditorController {
         const text = this._editorStore_.cursorInfo_.all_
             ? this.serializeDocument_()
             : this.serializeSelection_(
-                  getCursorInfo().map(this.adjustCursor_),
+                  this.adjustSelection_(getCursorInfo()),
               );
         // A selection the model cannot address (no render coordinates) is
         // left to the browser: native copy beats an empty clipboard.
