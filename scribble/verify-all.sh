@@ -15,7 +15,7 @@ for dir in scripts/verify-*/; do
       --outfile="$dir/out.mjs" --log-level=error && node "$dir/out.mjs" 2>&1); code=$?
   fi
   last=$(printf '%s\n' "$out" | tail -1)
-  if [ $code -eq 0 ] && ! printf '%s' "$last" | grep -qE '[1-9][0-9]* failed'; then
+  if [ $code -eq 0 ] && ! printf '%s' "$last" | grep -qE '[1-9][0-9]* (assertion\(s\) )?failed'; then
     echo "$name: PASS $last"
   else
     case " $BASELINE " in *" $name "*) echo "$name: BASELINE-FAIL $last" ;;
