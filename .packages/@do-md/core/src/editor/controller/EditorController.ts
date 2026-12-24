@@ -796,6 +796,8 @@ export class EditorController {
      * heading's `# ` (or a footnote's label) maps to 0, so that a copy takes
      * the prefix along; an edit of the text alone leaves the prefix there.
      * With no text (Delete in an empty heading) the next block replaces it.
+     * Offset 0 of a list's first item maps to the list in the same way; an
+     * edit inside the item leaves its marker there.
      */
     private adjustEditSelection_ = (
         cursors: Parameters<EditorController["adjustCursor_"]>[0][],
@@ -808,10 +810,15 @@ export class EditorController {
             this._editorStore_.renderData_,
         );
         const prefix = node ? blockPrefixOf(node) : "";
-        return node &&
+        const keepsPrefix =
+            node &&
             prefix &&
             offset === prefix.length &&
-            toMarkdown(node).length > offset
+            toMarkdown(node).length > offset;
+        const keepsMarker =
+            adjusted[0].uuid !== renderUUID &&
+            cursors[1]?.renderUUID === renderUUID;
+        return keepsPrefix || keepsMarker
             ? [{ uuid: renderUUID, offset }, ...adjusted.slice(1)]
             : adjusted;
     };
