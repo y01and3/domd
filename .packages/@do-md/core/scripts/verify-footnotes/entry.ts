@@ -341,5 +341,17 @@ over("type over the note into the next block", "[^1]: he\n\nnext", 6, 2, "insert
 over("delete in an empty note", "[^1]: \n\n# next", 6, 0, "deleteContentForward", "# next", "H1");
 over("type over the label too", "[^1]: he b", 0, 8, "insertText", "Z b");
 
+// —— text the browser wrote into the label's node: the label remounts ——
+for (const [name, at, remounts] of [["after the label", 6, true], ["in the note", 8, false]] as const) {
+    safe(`typed ${name}`, () => {
+        const s = load("[^1]: note");
+        const label = () => find(s, "FootnoteDef").children_[0];
+        const { domVersion_ } = label();
+        s.setPendingInput_({ uuid_: find(s, "FootnoteDef").uuid_, text_: "[^1]: note".slice(0, at) + "ab" + "[^1]: note".slice(at), offset_: at + 2 });
+        s.applyPendingText_();
+        check(`typed ${name}: remounts`, (label().domVersion_ !== domVersion_) === remounts, [domVersion_, label().domVersion_]);
+    });
+}
+
 rawLog(`footnotes: ${passes} passed, ${failures} failed`);
 if (failures) process.exitCode = 1;

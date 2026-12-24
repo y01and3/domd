@@ -1332,9 +1332,12 @@ export class EditorController {
 
     /**
      * Parse the text that has already landed in the DOM.
+     * @param overSelection_ The browser replaced a selection with the text. In
+     * a heading that can take the body's wrapper element out of the DOM, where
+     * React cannot patch around it: replace the block instead of merging.
      * @returns
      */
-    public parseInCursor_() {
+    public parseInCursor_(overSelection_ = false) {
         const cursorInfo = getCursorInfo();
         if (!cursorInfo.length) return;
 
@@ -1352,7 +1355,20 @@ export class EditorController {
                 ) as ParentRenderData;
                 if (!renderData) return;
 
-                if (renderData.htmlType_ === MarkdownType.PreCode) {
+                if (overSelection_ && blockPrefixOf(renderData)) {
+                    this._editorStore_.chainProduceParsedData_((chain) => {
+                        chain.resetTextByUUID_(
+                            renderUUID,
+                            this._editorStore_.insertCursorMarker_(
+                                getVisibleDomText(renderElement) || "",
+                                index,
+                            ),
+                            renderUUID,
+                        );
+                    });
+                    this._editorStore_.setPendingInput_(null);
+                    this._editorStore_.updatePaddingMdSybolsAfterRender_();
+                } else if (renderData.htmlType_ === MarkdownType.PreCode) {
                     const preData = this.getParent_(renderData, 1);
                     // The caret's span at input time is the one the browser
                     // wrote the character into — hand it to the merge for the
@@ -2832,7 +2848,7 @@ export class EditorController {
                     return;
                 }
                 this._editorStore_.clearPendingFormatMarks_();
-                this.parseInCursor_();
+                this.parseInCursor_(true);
             } finally {
                 this._editorStore_.setDuringComposition_(false);
             }

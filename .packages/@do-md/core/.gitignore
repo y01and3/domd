@@ -104,3 +104,4 @@ scripts/verify-format-gate/out.mjs
 scripts/verify-format-emoji/out.mjs
 scripts/verify-replace-formatted/out.mjs
 scripts/verify-heading-type-over/out.mjs
+scripts/verify-heading-dirty-dom/out.mjs

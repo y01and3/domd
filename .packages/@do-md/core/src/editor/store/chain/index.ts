@@ -195,6 +195,8 @@ export const editorStateChainable = (
          * the merge kept that span, bump its domVersion_ so React remounts
          * it and rebuilds its DOM from the model: whoever was written dirty
          * gets flushed, no guessing. The positional bumps stay as fallback.
+         * The block's own uuid = the block element itself is dirty: no merge,
+         * the fresh parse replaces it (new uuid → remount).
          */
         resetTextByUUID_(id: string, text: string, dirtySpanUuid_?: string) {
             const draftRenderData = draft.renderData_;
@@ -249,12 +251,17 @@ export const editorStateChainable = (
             // onto the retained old node (the first P/Header block, the inner P
             // of a table cell and a code block's PreCode are all in the table).
             const uuidRemap = new Map<string, string>();
+            const parsedCaret = findCursorInfo as CursorInfo | null;
             if (
+                dirtySpanUuid_ !== id &&
                 newParsedData.children_.length >= 1 &&
                 mergeParsedBlock(
                     oldNode,
                     newParsedData.children_[0],
                     uuidRemap,
+                    parsedCaret?.uuid === newParsedData.children_[0].uuid_
+                        ? parsedCaret.offset
+                        : null,
                 )
             ) {
                 if (dirtySpanUuid_) {

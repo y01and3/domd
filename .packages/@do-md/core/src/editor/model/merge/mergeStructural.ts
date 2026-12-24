@@ -326,6 +326,8 @@ export const mergeParsedBlock = (
     oldBlock: Node,
     newBlock: Node,
     remap?: UuidRemap,
+    /** The caret's offset in newBlock; null = it is in another block. */
+    caret?: number | null,
 ): boolean => {
     const map = remap ?? new Map<string, string>();
     if (oldBlock.htmlType_ !== newBlock.htmlType_) return false;
@@ -359,12 +361,29 @@ export const mergeParsedBlock = (
         }
         if (!oWrap.children_ || !nWrap.children_) return false;
         if (oWrap.htmlType_ !== nWrap.htmlType_) return false;
+        // The prefix symbol sits outside the merged container, so the bumps
+        // there never reach it. A caret right after it can be in its text
+        // node, and text typed or composed there lands in it. From the model:
+        // the text inserted before the caret starts at the prefix's end, or
+        // the body has a new first character. Unknown when the caret went to
+        // another block (Enter), so flush.
+        const oText: FlatChar[] = [];
+        const nText: FlatChar[] = [];
+        collectChars(oWrap, "", oText);
+        collectChars(nWrap, "", nText);
+        const isSymbolDirty =
+            caret === null ||
+            (caret !== undefined &&
+                caret - (nText.length - oText.length) ===
+                    oSym.text_?.length) ||
+            oText[0]?.c_ !== nText[0]?.c_;
         if (
             mergeInlineContainer(
                 oWrap as ParentRenderData,
                 nWrap as ParentRenderData,
             )
         ) {
+            if (isSymbolDirty) bumpDomVersion(oSym);
             map.set(newBlock.uuid_, oldBlock.uuid_);
             map.set(nWrap.uuid_, oWrap.uuid_);
             map.set(nSym.uuid_, oSym.uuid_);
