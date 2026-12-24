@@ -20,6 +20,20 @@ const isPlainTextType = (t: MarkdownType) =>
     t === MarkdownType.InlinePlain ||
     t === MarkdownType.EmptyPlain;
 
+/**
+ * The block-level prefix of a heading-shaped block, [MdSymbol("# "), body
+ * wrapper]; "" for any other block. In a block of flat inline nodes a symbol
+ * is always inside a group, never a direct child.
+ */
+export const blockPrefixOf = (
+    blockNode: ParentRenderData | RenderData,
+): string => {
+    const [symbol, body] = blockNode.children_ || [];
+    return symbol?.htmlType_ === MarkdownType.MdSymbol && body?.children_
+        ? symbol.text_ || ""
+        : "";
+};
+
 export interface InlineItem {
     text: string;
     marks: Set<InlineFormatMark>;
@@ -135,7 +149,14 @@ const decomposeInlineItemsUncached = (
         }
     };
 
-    emitChildren(blockNode, new Set());
+    const prefix = blockPrefixOf(blockNode);
+    if (prefix) {
+        // The body wrapper is a plain container, not an atomic construct.
+        sp += prefix.length;
+        emitChildren(blockNode.children_![1], new Set());
+    } else {
+        emitChildren(blockNode, new Set());
+    }
     return items;
 };
 

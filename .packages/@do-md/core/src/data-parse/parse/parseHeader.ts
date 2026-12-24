@@ -14,11 +14,15 @@ export const parseHeader = ({
     parentRenderData_: ParentRenderData;
 }) => {
     const { onCursorFound_: onCursorFound } = getParseContext();
-    const cursorIndex = text_.indexOf(CursorMarker);
-    if (cursorIndex !== -1) {
+    // One marker for a caret, two for a selection, as in parseActualP.
+    const cursorOffsets: number[] = [];
+    let cursorIndex = text_.indexOf(CursorMarker);
+    while (cursorIndex !== -1) {
+        cursorOffsets.push(cursorIndex);
         text_ =
             text_.slice(0, cursorIndex) +
             text_.slice(cursorIndex + CursorMarker.length);
+        cursorIndex = text_.indexOf(CursorMarker);
     }
 
     const id = nanoid8();
@@ -32,12 +36,9 @@ export const parseHeader = ({
         },
     };
 
-    if (cursorIndex !== -1) {
-        onCursorFound?.({
-            uuid: lineRenderData.uuid_,
-            offset: cursorIndex,
-        });
-    }
+    cursorOffsets.forEach((offset) =>
+        onCursorFound?.({ uuid: lineRenderData.uuid_, offset }),
+    );
 
     const symbol = extractFirstMarkdownHeader(text_);
 

@@ -99,3 +99,4 @@ scripts/verify-code-footer/out.mjs
 scripts/verify-code-footer/out.css
 scripts/verify-fence-caret/out.mjs
 scripts/verify-fence-caret/out.css
+scripts/verify-format-heading/out.mjs

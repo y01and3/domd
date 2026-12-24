@@ -1003,7 +1003,7 @@ export const editorStateChainable = (
             splitTextSpans(reparsedDoc);
             draft.renderData_ = reparsedDoc;
             if (cursors[0]) this.setStartCursorInfo_(cursors[0]);
-            // With a single marker (the degraded path for non-P blocks) end is
+            // With a single marker (a block parser that reports only one) end is
             // empty → collapse to a caret so no ghost selection is left behind
             draft.editorState_.cursorInfo_.end_ = cursors[1] ?? null;
             return this;

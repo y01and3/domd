@@ -216,5 +216,62 @@ const bodyOffset = (prefix: string, n: number) => prefix.length + n;
     check("prefix on a lazy line: shape", types(s) === "P|LineBr|FootnoteDef", types(s));
 }
 
+// —— format(): the prefix stays, only the selection is marked ——
+const fmt = (name: string, input: string, mark: "bold" | "italic" | "strike", from: number, to: number, want: string) =>
+    safe(name, () => {
+        const s = load(input);
+        const uuid = find(s, "FootnoteDef")?.uuid_;
+        check(`${name}: FootnoteDef found`, !!uuid, types(s));
+        s.format(mark, [{ uuid, offset: from }, { uuid, offset: to }]);
+        check(`${name}: text`, md(s) === want, { got: md(s), want });
+        check(`${name}: still a FootnoteDef`, count(s, "FootnoteDef") === 1, types(s));
+    });
+fmt("bold a word", "[^1]: note body", "bold", 6, 10, "[^1]: **note** body");
+fmt("italic a word", "[^1]: note body", "italic", 11, 15, "[^1]: note *body*");
+fmt("bold off", "[^1]: **note** body", "bold", 8, 12, "[^1]: note body");
+fmt("strike the whole body", "[^1]: note body", "strike", 6, 15, "[^1]: ~~note body~~");
+fmt("bold from the block start", "[^1]: note body", "bold", 0, 10, "[^1]: **note** body");
+fmt("bold in a quote", "> [^1]: note body", "bold", 6, 10, "> [^1]: **note** body");
+fmt("bold in a list item", "- [^1]: note body", "bold", 6, 10, "- [^1]: **note** body");
+fmt("bold beside a continuation", "[^1]: note\n    more", "bold", 6, 10, "[^1]: **note**\n    more");
+/** Toggles over the store's own selection, as repeated Ctrl+B does. */
+const again = (name: string, input: string, type: string, sel: string) =>
+    safe(name, () => {
+        const s = load(input);
+        const at = (text: string) => text.indexOf(sel);
+        const node = () => find(s, type);
+        const from = at(toMarkdown(node()));
+        s.setCursorInfo_({ uuid: node().uuid_, offset: from }, { uuid: node().uuid_, offset: from + sel.length });
+        /** The selected text; "" for a caret. */
+        const selected = () => {
+            const [a, b] = [s.startCursorInfo, s.endCursorInfo_];
+            return b && a?.uuid === node().uuid_ && b.uuid === a.uuid ? toMarkdown(node()).slice(a.offset, b.offset) : "";
+        };
+        s.format("bold");
+        check(`${name}: bold`, md(s) === input.replace(sel, `**${sel}**`), md(s));
+        check(`${name}: same word selected`, selected() === sel, [selected(), s.startCursorInfo, s.endCursorInfo_]);
+        check(`${name}: can toggle off`, s.formatState.bold.active && s.formatState.bold.can, s.formatState.bold);
+        s.format("bold");
+        check(`${name}: bold twice`, md(s) === input, md(s));
+        check(`${name}: same word after the second`, selected() === sel, [selected(), s.startCursorInfo, s.endCursorInfo_]);
+        s.format("bold");
+        s.format("italic");
+        check(`${name}: bold then italic`, md(s) === input.replace(sel, `***${sel}***`), md(s));
+        check(`${name}: no CursorMarker`, !md(s).includes("\uE000"));
+        s.insertText("X");
+        check(`${name}: typing replaces it`, md(s).replaceAll("*", "") === input.replace(sel, "X"), md(s));
+    });
+again("format again", "[^1]: note body", "FootnoteDef", "note");
+again("format again, in a quote", "> [^1]: note body", "FootnoteDef", "body");
+again("format again, on a continuation", "[^1]: note\n    more", "FootnoteDef", "more");
+safe("format undo", () => {
+    const s = load("[^1]: note body");
+    const uuid = find(s, "FootnoteDef")?.uuid_;
+    s.format("bold", [{ uuid, offset: 6 }, { uuid, offset: 10 }]);
+    check("format undo: formatted first", md(s) === "[^1]: **note** body", md(s));
+    s.undo();
+    check("format undo: text back", md(s) === "[^1]: note body", md(s));
+});
+
 rawLog(`footnotes: ${passes} passed, ${failures} failed`);
 if (failures) process.exitCode = 1;

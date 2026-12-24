@@ -6,7 +6,7 @@ import {
     RenderData,
 } from "../../type";
 import { MARK_CLOSE, MARK_OPEN, orderMarks } from "./marks";
-import { InlineItem, toggledInlineItems } from "./inlineItems";
+import { blockPrefixOf, InlineItem, toggledInlineItems } from "./inlineItems";
 
 /**
  * Re-serialize the inline content of a single block, toggling one inline mark
@@ -52,7 +52,8 @@ export const serializeInlineWithFormat = (
 
     // Emit with minimal nested markers: longest common prefix of the open mark
     // stack and the target set stays open; only the suffix is closed/reopened.
-    let out = "";
+    // A heading's `# ` is not an item: it goes first, outside every mark.
+    let out = blockPrefixOf(blockNode);
     let curList: InlineFormatMark[] = [];
     for (const item of items) {
         const tgtList = orderMarks(item.marks);
