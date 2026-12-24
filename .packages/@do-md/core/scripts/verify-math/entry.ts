@@ -539,6 +539,99 @@ safe("closer typed, caret replay", () => {
     check("closer typed, caret replay: text", md(s) === "$$\nx^2\n$$", md(s));
     replayIn("closer typed, caret replay", s, "x^2");
 });
+// —— `$$` + Enter opens an empty block, as ``` + Enter does ——
+/** The caret goes at `offset` of the last block whose text is `text`; Enter through the controller. */
+const enterAt = (s: Store, text: string, offset: number) => {
+    const block = all(s.renderData_).filter((n) => n.htmlProps_?.["data-render-id"] && n.htmlType_ !== "Pre" && textOf(n) === text).at(-1);
+    if (!block) throw Error(`no block ${JSON.stringify(text)}: ${sig(s.renderData_)}`);
+    withCaret(block.uuid_, text, offset);
+    new EditorController({ textAreaDom: {} as any, editorStore: s }).handleEnterInCursor_(false);
+};
+/** Where the caret replay puts the DOM caret, on the whole rendered document. */
+const replayed = (s: Store) => {
+    const html = renderToStaticMarkup(
+        createElement(EditorStoreProvider as any, { store: s }, createElement(Renderer as any, { parsedData: s.renderData_ })),
+    );
+    let last: any[] = [];
+    g.document = {
+        getSelection: () => ({
+            rangeCount: 0,
+            isCollapsed: true,
+            anchorNode: null,
+            collapse: (node: any, offset: number) => (last = [node, offset]),
+            removeAllRanges: () => (last = []),
+        }),
+    };
+    new EditorController({ textAreaDom: parseHtml(html) as any, editorStore: s }).replayCursor_();
+    const [node, offset] = last;
+    let el = node?.parentNode;
+    while (el && !el.hasAttribute("data-render-id")) el = el.parentNode;
+    return { isText: node?.nodeType === 3, text: node?.textContent, offset, uuid: el?.getAttribute("data-render-id") };
+};
+const enterOpens = (name: string, input: string, want: string, typedWant: string, extra: Record<string, unknown> = {}) =>
+    safe(name, () => {
+        const s = loadM(input, extra);
+        enterAt(s, "$$", 2);
+        check(`${name}: text`, md(s) === want, { got: md(s), want });
+        const ticks = loadM(input.replace("$$", "```"), extra);
+        enterAt(ticks, "```", 3);
+        // Unserialized filler left out: a typed ``` already had one below it.
+        const tree = (x: Store) => sig({ ...x.renderData_, children_: x.renderData_.children_.filter((n) => !n.isAutoFill_) });
+        const swapped = tree(ticks).replaceAll("```", "$$$$").replace("language-plain", "language-math");
+        check(`${name}: same tree as with \`\`\``, tree(s) === swapped, { got: tree(s), want: swapped });
+        const code = find(s, "PreCode");
+        const at = replayed(s);
+        check(`${name}: caret in the empty line`, !!code && at.isText && at.uuid === code.uuid_ && at.text === ZWSP && at.offset === 0, at);
+        // The browser writes the next character at the caret.
+        withCaret(code?.uuid_, `x${ZWSP}`, 1);
+        new EditorController({ textAreaDom: {} as any, editorStore: s }).parseInCursor_();
+        check(`${name}: then typing`, md(s) === typedWant, { got: md(s), want: typedWant });
+        s.undo();
+        s.undo();
+        check(`${name}: undo`, md(s) === input, { got: md(s), want: input });
+    });
+const opened = (code: string) => `$$\n${code}\n$$\n\n`;
+enterOpens("$$ enter", "$$", opened(ZWSP), opened("x"));
+enterOpens("$$ enter, rich mode", "$$", opened(ZWSP), opened("x"), { mode: "rich" });
+enterOpens("$$ enter, between paragraphs", "a\n\n$$", `a\n\n${opened(ZWSP)}`, `a\n\n${opened("x")}`);
+enterOpens("$$ enter, in a quote", "> $$", `> $$\n> ${ZWSP}\n> $$\n\n> `, "> $$\n> x\n> $$\n\n> ");
+enterOpens("$$ enter, in a list item", "- $$", `- $$\n  ${ZWSP}\n  $$\n\n`, "- $$\n  x\n  $$\n\n");
+enterOpens("$$ enter, in an ordered item", "1. $$", `1. $$\n   ${ZWSP}\n   $$\n\n`, "1. $$\n   x\n   $$\n\n");
+enterOpens("$$ enter, in a checkbox item", "- [ ] $$", `- [ ] $$\n  ${ZWSP}\n  $$\n\n`, "- [ ] $$\n  x\n  $$\n\n");
+safe("$$ enter, block after it", () => {
+    const s = loadM("$$\n\nafter");
+    enterAt(s, "$$", 2);
+    check("$$ enter, block after it: text", md(s) === `${opened(ZWSP)}\n\nafter`, md(s));
+    check("$$ enter, block after it: kept apart", count(s, "Pre") === 1 && textOf(find(s, "PreCode")) === ZWSP, sig(s.renderData_));
+});
+safe("$$ enter, model behind the DOM", () => {
+    // `$$` is in the DOM, the model still has the empty paragraph.
+    const s = loadM("");
+    const p = find(s, "EmptyP");
+    s.setPendingInput_({ uuid_: p?.uuid_, text_: "$$", offset_: 2 });
+    withCaret(p?.uuid_, "$$", 2);
+    new EditorController({ textAreaDom: {} as any, editorStore: s }).handleEnterInCursor_(false);
+    check("$$ enter, model behind the DOM: nothing pending", s.pendingInput_ === null, s.pendingInput_);
+    check("$$ enter, model behind the DOM: text", md(s) === opened(ZWSP), md(s));
+});
+// Anything but a bare `$$` with the caret after it: Enter splits as before.
+const enterSplits = (name: string, input: string, block: string, offset: number, want: string) =>
+    safe(name, () => {
+        const s = loadM(input);
+        enterAt(s, block, offset);
+        check(`${name}: text`, md(s) === want, { got: md(s), want });
+        check(`${name}: no block opened`, count(s, "Pre") === (input.startsWith("```") ? 1 : 0), sig(s.renderData_));
+    });
+enterSplits("$$ x enter after $$", "$$ x", "$$ x", 2, "$$\n\n x");
+enterSplits("$$ x enter at the end", "$$ x", "$$ x", 4, "$$ x\n\n");
+enterSplits("$$x$$ enter", "$$x$$", "$$x$$", 5, "$$x$$\n\n");
+enterSplits("text before $$", "a $$", "a $$", 4, "a $$\n\n");
+enterSplits("$$ on a second line", "a\n$$", "a\n$$", 4, "a\n$$\n\n");
+enterSplits("$$ with a line after it", "$$\nb", "$$\nb", 2, "$$\n\n\nb");
+enterSplits("caret between the $", "$$", "$$", 1, "$\n\n$");
+enterSplits("enter mid-paragraph", "ab", "ab", 1, "a\n\nb");
+enterSplits("$$ in a code block", "```\n$$\n```", "$$", 2, `\`\`\`\n$$\n${ZWSP}\n\`\`\``);
+
 safe("code top bar", () => {
     const s = loadM(mathInput);
     const pre = find(s, "Pre");

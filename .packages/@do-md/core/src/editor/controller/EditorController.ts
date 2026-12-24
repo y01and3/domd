@@ -878,11 +878,20 @@ export class EditorController {
                             true,
                         );
                     }
-                } else if (renderData.htmlType_ === MarkdownType.PreEmpty) {
-                    // Enter typed right after a ``` fence opener
+                } else if (
+                    renderData.htmlType_ === MarkdownType.PreEmpty ||
+                    // A bare `$$` is a paragraph until its fence is closed
+                    // (MATH_AREA_REG).
+                    ((renderData.htmlType_ === MarkdownType.P ||
+                        renderData.htmlType_ === MarkdownType.EmptyP) &&
+                        index === 2 &&
+                        getVisibleDomText(renderElement) === "$$")
+                ) {
+                    // Enter typed right after a fence opener
                     this._editorStore_.chainProduceParsedData_((chain) => {
-                        const fence = preFenceOf(renderData.children_?.[0]?.text_);
-                        const text = TextOperator.of(getVisibleDomText(renderElement)).insert(
+                        const opener = getVisibleDomText(renderElement);
+                        const fence = preFenceOf(opener);
+                        const text = TextOperator.of(opener).insert(
                             index,
                             `\n${CursorMarker}${ZeroWidthSpace}` + `\n${fence}\n\n`,
                         ).text;
