@@ -12,6 +12,12 @@ export const NonRenderedElements = new Set([
     MarkdownType.UlListSymbol,
 ]);
 
+/** Blocks that carry no render id (see DATA_BLOCK). */
+export const CaretlessBlocks = new Set([
+    MarkdownType.HrDiv,
+    MarkdownType.HTML,
+]);
+
 /** Syntax-symbol leaves (the visible MdSymbol / the DOM-less MdHideSymbol) — they
  *  are chrome, not content. The kernel's single decision point: the format
  *  engine's tokenization, rich-mode caret geometry and the filler check all share

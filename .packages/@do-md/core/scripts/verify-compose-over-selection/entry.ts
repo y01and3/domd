@@ -46,7 +46,10 @@ const roundTrip = (name: string, md: string, shape?: string) => {
 };
 
 import { EditorController } from "../../src/editor/controller/EditorController";
-import { HtmlTags } from "../../src/editor/constant";
+import { CaretlessBlocks, HtmlTags, NonRenderedElements } from "../../src/editor/constant";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import * as api from "../../src";
 
 type Store = InstanceType<typeof EditorStore>;
 const md = (s: Store) => s.toMarkdown();
@@ -61,7 +64,7 @@ const safe = (name: string, run: () => void) => {
 // —— a small DOM: one element per model node, text in the leaves ——
 const g = globalThis as any;
 g.Node = { ELEMENT_NODE: 1, TEXT_NODE: 3 };
-const HIDDEN = ["MdSymbol", "MdHideSymbol", "HideSecondLine", "UlListSymbol", "OlListSymbol", "CodeIndent", "LineBr", "LineBrBr"];
+const HIDDEN = ["MdSymbol", "HideSecondLine", "CodeIndent"];
 class Leaf {
     parentElement: El | null = null;
     childNodes: (El | Txt)[] = [];
@@ -115,6 +118,8 @@ class El extends Leaf {
     matches(sel: string) {
         return sel.split(",").some((one) => {
             if (one === "[data-render-id]") return !!this.id;
+            if (one === "[data-domd-block]") return CaretlessBlocks.has(this.type as any);
+            if (one === "[data-domd-virtual-spacer]") return this.type === "spacer";
             if (one === "span[data-active]") return this.type === "MdSymbol";
             if (one === "[data-footnote-label]") return this.type === "FootnoteDef";
             return this.nodeName === one.toUpperCase();
@@ -147,7 +152,7 @@ const texts = (n: El | Txt): Txt[] => (n instanceof Txt ? [n] : n.childNodes.fla
 const nodes = (n: El | Txt): (El | Txt)[] => [n, ...(n as El).childNodes.flatMap(nodes)];
 const mount = (n: any): El => {
     const el = new El(n.htmlProps_?.["data-render-id"] ? n.uuid_ : null, HtmlTags[n.htmlType_ as keyof typeof HtmlTags]?.toUpperCase(), n.htmlType_);
-    el.replaceChildren(...(n.children_ ? n.children_.map(mount) : n.text_ ? [new Txt(n.text_)] : []));
+    el.replaceChildren(...(n.children_ ? n.children_.filter((c: any) => !NonRenderedElements.has(c.htmlType_)).map(mount) : n.text_ && !["HR", "IMG", "BR"].includes(el.nodeName) ? [new Txt(n.text_)] : []));
     return el;
 };
 
@@ -209,9 +214,9 @@ class Page {
                     },
                     deleteContents() {
                         if (this.collapsed) return;
-                        const all = texts(el);
+                        const all = nodes(el).filter((n) => !n.childNodes.length);
                         for (const t of all.slice(all.indexOf(a) + 1, all.indexOf(b))) {
-                            if (!el.contains(t)) continue;
+                            if (!el.contains(t) || t === this.startContainer) continue;
                             // The outermost element without an end of the range.
                             let gone: El | Txt = t;
                             while (![a, b].some((x) => gone.parentElement!.contains(x))) gone = gone.parentElement!;
@@ -374,6 +379,58 @@ for (const mode of ["markdown", "rich"] as const)
                 check(`${id}: one undo`, md(p.s) === load(input).toMarkdown(), md(p.s));
             });
         }
+// Every block a document can have at its top level. The kernel has to know its
+// own nodes there: what is not one stays on screen as a host's layer.
+const BLOCKS: Record<string, string> = {
+    paragraph: "段", "blank lines": "段\n\n\n\n段", heading: "# 標", quote: "> 引", footnote: "[^1]: 註",
+    rule: "---", "raw HTML": "<div>\n碼\n</div>", list: "- 項", "empty item": "- ", "ordered list": "1. 項", checkboxes: "- [ ] 項",
+    table: "| 甲 |\n| --- |\n| 乙 |", code: "```js\na\n```", "empty code": "```\n\n```", "indented code": "    a", math: "$$\nx\n$$",
+    details: "<details open>\n<summary>標</summary>\n\n文\n\n</details>", "empty details": "<details>\n<summary></summary>\n\n</details>",
+    image: "![圖](u)",
+};
+for (const [name, input] of Object.entries(BLOCKS))
+    safe(`${name} at the top level`, () => {
+        const html = renderToStaticMarkup(createElement(api.DOMDProvider as any, { initMd: input, editable: true }, createElement(api.DOMD as any)));
+        // The markup of each child of the root.
+        const inner = html.slice(html.indexOf(">", html.indexOf("data-domd-root")) + 1);
+        const children: string[] = [];
+        let [depth, from] = [0, 0];
+        for (const tag of inner.matchAll(/<(\/?)([a-z0-9]+)[^>]*?(\/?)>/g)) {
+            if (tag[1]) depth -= 1;
+            else if (!tag[3]) depth += 1;
+            if (depth < 0) break;
+            if (!depth) children.push(inner.slice(from, (from = tag.index + tag[0].length)));
+        }
+        const unknown = children.filter((c) => !/ data-(render-id|domd-block)="/.test(c));
+        check(`${name} at the top level: known as the kernel's`, children.length > 0 && !unknown.length, unknown.map((c) => c.slice(0, 80)));
+        const p = new Page(`前段\n\n${input}\n\n後段`);
+        const ends = p.select("前", "後段");
+        p.s.setSelectAll_();
+        p.root.append(new El(null, "ASIDE"));
+        p.compose(ends, TEXT, () => check(`select all, ${name}: nothing of it left`, p.root.children.map((c) => c.nodeName).join() === "DIV,ASIDE", p.root.children.map((c) => c.nodeName)));
+        const q = new Page(`前段\n\n${input}\n\n後段`);
+        q.compose(q.select("段", "後"), TEXT, () => check(`composing over ${name}: nothing of it left`, q.root.children.length === 1 && shown(q.root) === `前${TEXT}段`, q.root.children.map((c) => c.nodeName)));
+    });
+safe("into an empty code block", () => {
+    // Its only text is a zero-width pad: nothing to see.
+    const p = new Page("前段\n\n```\n\n```");
+    const pre = p.root.children.find((c) => c.nodeName === "PRE")!;
+    const code = nodes(pre).find((n) => n.nodeName === "CODE") as El;
+    code.replaceChildren(new Txt("末\u200B"));
+    p.compose(p.select("段", "末"), TEXT, () => check("into an empty code block: no block left", !p.root.children.includes(pre), p.root.children.map((c) => c.nodeName)));
+});
+for (const [name, input, tag] of [["rule", "---", "HR"], ["image", "![圖](u)", "IMG"]])
+    safe(`${name} after the selection`, () => {
+        const p = new Page(`前段\n\n<details open>\n<summary>標</summary>\n\n內文\n\n${input}\n\n</details>`);
+        p.compose(p.select("段", "內文"), TEXT, () => check(`${name} after the selection: stays`, nodes(p.root).some((n) => n.nodeName === tag), p.root.children.map((c) => c.nodeName)));
+    });
+safe("select all in a render window", () => {
+    const p = new Page("前段\n\n後段");
+    const ends = p.select("前", "後段");
+    p.s.setSelectAll_();
+    p.root.replaceChildren(new El(null, "DIV", "spacer"), ...p.root.childNodes, new El(null, "DIV", "spacer"));
+    p.compose(ends, TEXT, () => check("select all in a render window: no spacer left", p.root.children.length === 1, p.root.children.length));
+});
 for (const [where, input, first, last] of [
     ["two blocks", `${LINE}\n\n後面`, "一段", "後面"],
     ["one paragraph", "一段話", "一段話", "一段話"],

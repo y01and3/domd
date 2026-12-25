@@ -24,6 +24,10 @@ export const DATA_VIEW_ONLY = "data-domd-view-only";
  *  (Range.toString() does not include a br) and has zero impact on the
  *  model or on serialization. */
 export const DATA_FILLER_BR = "data-domd-filler";
+/** A block the caret cannot enter, so it has no DATA_RENDER_ID: a rule, raw
+ *  HTML. It tells the document's own nodes in the editor root from the layers
+ *  a host portals there. */
+export const DATA_BLOCK = "data-domd-block";
 /** The <br> of an inline hard break (MarkdownType.HardBreak). It ends a
  *  line in the middle of the content, so the caret never lands on it: the
  *  position before a mid-line <br> is the end of the previous line, and the

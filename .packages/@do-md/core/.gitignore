@@ -106,4 +106,5 @@ scripts/verify-replace-formatted/out.mjs
 scripts/verify-heading-type-over/out.mjs
 scripts/verify-heading-dirty-dom/out.mjs
 scripts/verify-compose-over-selection/out.mjs
+scripts/verify-compose-over-selection/out.css
 scripts/verify-first-list-item/out.mjs

@@ -1,5 +1,7 @@
 import styles from "../../style/DOMD.module.css";
 import { AnyRenderData } from "../../type";
+import { CaretlessBlocks } from "../../constant";
+import { DATA_BLOCK } from "../../../data-parse/constant";
 
 // These 34 CodeSpan highlight classes used to be a hand-written type →
 // "token xxx" lookup table, in which the key suffix (BlockComment) and the
@@ -48,6 +50,9 @@ export const getRenderElementProps = (
     return {
         suppressHydrationWarning: true,
         suppressContentEditableWarning: true,
+        ...(CaretlessBlocks.has(parsedData.htmlType_)
+            ? { [DATA_BLOCK]: "true" }
+            : null),
         ...restHtmlProps,
         className: mergedClassName,
     };

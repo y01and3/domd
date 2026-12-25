@@ -1,4 +1,5 @@
-import { DATA_RENDER_ID } from "../../../data-parse/constant";
+import { DATA_BLOCK, DATA_RENDER_ID } from "../../../data-parse/constant";
+import { ZeroWidthSpace } from "../../constant";
 import { getClosestRenderDom } from "./getClosestRenderDom";
 import { isElementVisible } from "./isElementVisible";
 import { isViewOnlyDom } from "./isViewOnlyDom";
@@ -6,7 +7,11 @@ import { isViewOnlyDom } from "./isViewOnlyDom";
 /** Something for the caret to stand behind. At the start of a text node the
  *  browser may compose into another one; after a line break Chrome puts the
  *  text on the line before and breaks the composition off. */
-const CARET_HOST = "\u200B";
+const CARET_HOST = ZeroWidthSpace;
+
+/** What the kernel renders into the root: blocks (their wrapper may carry no
+ *  id itself) and the spacers of a render window. */
+const BLOCK = `[${DATA_RENDER_ID}],[${DATA_BLOCK}],[data-domd-virtual-spacer]`;
 
 /** Blocks whose content is one run of inline text. */
 const LINE = "p,h1,h2,h3,h4,h5,h6,[data-footnote-label]";
@@ -20,7 +25,8 @@ const elementOf = (node: Node) =>
 const hasContent = (node: Node): boolean => {
     if (node.nodeType === Node.TEXT_NODE) {
         return (
-            !!node.textContent?.trim() && isElementVisible(node.parentElement!)
+            !!node.textContent?.replaceAll(ZeroWidthSpace, "").trim() &&
+            isElementVisible(node.parentElement!)
         );
     }
     if (isViewOnlyDom(node) && (node as Element).closest("pre")) return false;
@@ -45,9 +51,7 @@ export const clearSelectionDom = (
     if (whole) {
         // Only the blocks: hosts portal their own layers into the root.
         const blocks = Array.from(root.children).filter(
-            (el) =>
-                el.hasAttribute(DATA_RENDER_ID) ||
-                el.querySelector(`[${DATA_RENDER_ID}]`),
+            (el) => el.matches(BLOCK) || el.querySelector(BLOCK),
         );
         if (blocks.length) range.setStartBefore(blocks[0]);
         range.collapse(true);

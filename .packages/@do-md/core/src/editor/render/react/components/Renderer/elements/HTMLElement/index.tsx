@@ -4,6 +4,7 @@ import { memo, useContext, useState } from "react";
 import styles from "../../../../../../style/DOMD.module.css";
 import { EditorContext } from "../../../../context";
 import Renderer from "../../index";
+import { DATA_BLOCK } from "../../../../../../../data-parse/constant";
 
 interface Props {
     parsedData: ParentRenderData;
@@ -35,6 +36,7 @@ function HTMLElement({ parsedData }: Props) {
             // className={styles.HTML}
             contentEditable={true}
             suppressContentEditableWarning
+            {...{ [DATA_BLOCK]: "true" }}
             {...(parsedData.htmlProps_ || {})}
             // dangerouslySetInnerHTML={{ __html: parsedData.text }}
             // tabIndex={-1}
