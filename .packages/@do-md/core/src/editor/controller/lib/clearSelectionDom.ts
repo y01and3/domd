@@ -3,8 +3,9 @@ import { getClosestRenderDom } from "./getClosestRenderDom";
 import { isElementVisible } from "./isElementVisible";
 import { isViewOnlyDom } from "./isViewOnlyDom";
 
-/** Something for the caret to stand behind: at the start of a text node the
- *  browser may compose into the one before or after it. */
+/** Something for the caret to stand behind. At the start of a text node the
+ *  browser may compose into another one; after a line break Chrome puts the
+ *  text on the line before and breaks the composition off. */
 const CARET_HOST = "\u200B";
 
 /** Blocks whose content is one run of inline text. */
@@ -81,9 +82,10 @@ export const clearSelectionDom = (
     const host = elementOf(start);
     const symbol = host.closest("span[data-active]");
     if (start.nodeType === Node.TEXT_NODE && !symbol) {
-        if (offset) return [start, offset];
-        start.textContent = CARET_HOST + start.textContent;
-        return [start, 1];
+        const kept = start.textContent!;
+        start.textContent =
+            kept.slice(0, offset) + CARET_HOST + kept.slice(offset);
+        return [start, offset + 1];
     }
     const text = document.createTextNode(CARET_HOST);
     if (symbol) {

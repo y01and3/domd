@@ -290,6 +290,7 @@ const ACROSS: [string, string, string, string][] = [
     ["heading to heading", "## 標題\n\n段\n\n### 小標", "題", "小"],
     ["from the start of a heading", "## 標題\n\n段落", "標題", "段"],
     ["from a formatted word", "**粗體** 字\n\n有 *斜體* 尾", "粗體", "斜"],
+    ["from a line of code", "```js\nconst a;\nlet b;\n```\n\n尾段", "let", "尾"],
     ["footnotes", "[^1]: 甲乙\n[^2]: 丙丁", "乙", "丙"],
 ];
 const CASES: [string, string, string, string][] = [
@@ -326,7 +327,9 @@ for (const [where, input, first, last] of CASES) {
         const cut = (list: Txt[]) => list.map(shown).join("");
         const want = cut(all.slice(0, all.indexOf(a))) + shown(a).slice(0, from) + TEXT + shown(b).slice(to) + cut(all.slice(all.indexOf(b) + 1));
         p.compose(ends, TEXT, () => {
-            check(`${id}: a caret in text, not in syntax`, !!p.caret?.[1] && !p.caret[0].parentElement!.closest("span[data-active]"), p.caret?.[1]);
+            const [node, at] = p.caret ?? [];
+            // Never at the start of a text node or after a line break.
+            check(`${id}: a caret behind its own character, not in syntax`, node?.textContent[at! - 1] === "\u200B" && !node.parentElement!.closest("span[data-active]"), [node?.textContent, at]);
             check(`${id}: the text is in sight, and nothing else changed`, shown(p.root) === want, [shown(p.root), want]);
             const empty = nodes(p.root).filter((n) => n instanceof El && n.id && n !== p.root && n.type !== "EmptyP" && !shown(n));
             check(`${id}: no empty block left`, !empty.length, empty.map((n) => n.nodeName));
