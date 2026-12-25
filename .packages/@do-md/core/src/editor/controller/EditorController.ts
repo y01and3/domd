@@ -38,6 +38,8 @@ import { getClosestSpanRenderId } from "./lib/getClosestSpanRenderId";
 import { getIdByRenderDom } from "./lib/getIdByRenderDom";
 import { getVisibleRangeLength } from "./lib/getVisibleRangeLength";
 import { getLineExtent } from "./lib/getLineExtent";
+import { clearSelectionDom } from "./lib/clearSelectionDom";
+import { isElementVisible } from "./lib/isElementVisible";
 import { snapshotDom } from "./lib/snapshotDom";
 import { commandKey, foreignCommandKey } from "./lib/commandKey";
 
@@ -1916,19 +1918,13 @@ export class EditorController {
         firstText: Node | null;
         lastText: Node | null;
     } {
-        // The parentElement display check matches how MdSymbol hides syntax
-        // (display:none directly on the leaf's parent span); checkVisibility
-        // additionally covers hidden ancestors where supported.
-        const isVisible = (el: Element) =>
-            (el as HTMLElement).checkVisibility?.() ??
-            window.getComputedStyle(el).display !== "none";
         const visibleTextIn = (scope: Element, last: boolean) => {
             const walker = document.createTreeWalker(
                 scope,
                 NodeFilter.SHOW_TEXT,
                 {
                     acceptNode: (n) =>
-                        n.parentElement && isVisible(n.parentElement)
+                        n.parentElement && isElementVisible(n.parentElement)
                             ? NodeFilter.FILTER_ACCEPT
                             : NodeFilter.FILTER_REJECT,
                 },
@@ -2301,6 +2297,18 @@ export class EditorController {
         if (!selection) return;
         if (!this._textAreaDom_.contains(selection?.anchorNode)) return;
         const info = getCursorInfo();
+        // Firefox focuses a <summary> that is clicked, and keeps it focused
+        // when a selection starts there. Give the focus back to the editor
+        // while nothing is being composed: handleCompositionStart_ needs it.
+        const focused = document.activeElement;
+        if (
+            info.length === 2 &&
+            focused?.nodeName === "SUMMARY" &&
+            this._textAreaDom_.contains(focused) &&
+            this._editorStore_.isEditable
+        ) {
+            this._textAreaDom_.focus({ preventScroll: true });
+        }
         // —— Select-all terminal-state echo guard (a one-shot handshake) ——
         // Cmd+A sets all_ + selectAllEchoPending_ already at keydown; the browser's
         // default action applies the native select-all and fires selectionchange
@@ -2782,9 +2790,10 @@ export class EditorController {
 
         const cursorInfo = getCursorInfo();
         if (cursorInfo.length !== 1) {
-            // Composition over a selection: the browser is about to replace it
-            // natively, across elements and blocks. Remember the selection and
-            // the DOM; compositionend puts the DOM back and edits the model.
+            // Composition over a selection: its text gives way to the composed
+            // one in the DOM, across elements and blocks. Remember the selection
+            // and the DOM; compositionend puts the DOM back and edits the model.
+            const whole = !!this._editorStore_.cursorInfo_.all_;
             this._editorStore_.setCompositionSnapshot_(null);
             // The top-level block that holds the selection: with all of a code
             // block's text selected, Chrome removes the inner element too.
@@ -2801,9 +2810,30 @@ export class EditorController {
             this._composedSelection_ = {
                 cursorInfo_: cursorInfo,
                 restoreDom_: snapshotDom(
-                    start && start === end ? start : this._textAreaDom_,
+                    start && start === end && !whole
+                        ? start
+                        : this._textAreaDom_,
                 ),
             };
+            // Left to the browser, parts of the blocks stay behind and the text
+            // may go into their hidden or faded syntax: delete the selection
+            // here, and the browser composes at the caret. Not with the focus
+            // on a <summary> (handleSelectionChange_): Firefox moves it to the
+            // editor when the caret is set, and that ends the composition.
+            const selection = document.getSelection();
+            if (
+                selection?.rangeCount &&
+                document.activeElement === this._textAreaDom_ &&
+                (whole || cursorInfo.length === 2)
+            ) {
+                selection.collapse(
+                    ...clearSelectionDom(
+                        this._textAreaDom_,
+                        selection.getRangeAt(0).cloneRange(),
+                        whole,
+                    ),
+                );
+            }
             return;
         }
 

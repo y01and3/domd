@@ -243,7 +243,6 @@ check("undo", md(undoStore) === BASE, md(undoStore));
     const px = (selector: string, prop: string) =>
         Number(rule(selector).match(new RegExp(`\\n    ${prop}: (-?\\d+)px;`))?.[1]);
     const gutter = px(".Detail", "padding-left");
-    check("css: no browser label without a summary", rule(".Detail:not(:has(> .Summary))").includes("display: none"));
     check("css: summary covers the marker's gutter", gutter > 0 && px(".Summary", "padding-left") === gutter, gutter);
     check("css: summary text stays in place", gutter > 0 && px(".Summary", "margin-left") === -gutter, gutter);
     const left = px(".Summary::before", "left");

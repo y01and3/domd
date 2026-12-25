@@ -349,15 +349,6 @@
 }
 
 /*
- * The browser labels a <details> without a summary "Details" itself. The model
- * always has one: only an input method replacing a selection takes it out of
- * the DOM, until its text is committed.
- */
-.Detail:not(:has(> .Summary)) {
-    display: none;
-}
-
-/*
  * Disclosure marker: display:block drops the native one, so draw it.
  * Top-level rules (no nesting) so Chrome 111 / Safari 16.4 still apply them.
  */
