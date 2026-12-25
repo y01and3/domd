@@ -426,6 +426,25 @@ safe("read-only during the composition", () => {
     check("read-only during the composition: every node back in place", nodes(p.root).length === before.length && nodes(p.root).every((n, i) => n === before[i]));
     check("read-only during the composition: text unchanged", md(p.s) === LINE, md(p.s));
 });
+safe("a selection into another editor", () => {
+    const p = new Page(LINE);
+    const ends = p.select("一段", "結尾。");
+    Object.assign(g.document.getSelection().getRangeAt(0), { commonAncestorContainer: new El() });
+    const before = nodes(p.root);
+    p.c.handleCompositionStart_();
+    check("a selection into another editor: nothing deleted", !p.caret && nodes(p.root).length === before.length && ends[0][0].textContent.includes("一段"), nodes(p.root).length);
+});
+safe("removed during the composition", () => {
+    // Firefox then ends the composition with no text, on the detached editor.
+    const p = new Page(LINE);
+    p.select("一段", "結尾。");
+    p.s.setSelectAll_();
+    p.c.handleCompositionStart_();
+    Object.assign(p.root, { isConnected: false });
+    p.c.handleCompositionEnd_({ data: "", preventDefault() {} });
+    check("removed during the composition: text unchanged", md(p.s) === LINE, md(p.s));
+    check("removed during the composition: composition closed", !p.s.duringComposition);
+});
 safe("typed just before", () => {
     // Typed text not in the model yet: the DOM and the offsets already count it.
     const p = new Page("一段話");

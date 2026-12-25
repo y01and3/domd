@@ -2824,6 +2824,10 @@ export class EditorController {
             if (
                 selection?.rangeCount &&
                 document.activeElement === this._textAreaDom_ &&
+                // A script can select into another editor: not ours to delete.
+                this._textAreaDom_.contains(
+                    selection.getRangeAt(0).commonAncestorContainer,
+                ) &&
                 (whole || cursorInfo.length === 2)
             ) {
                 selection.collapse(
@@ -2867,8 +2871,12 @@ export class EditorController {
         // flush and the whole selectionchange sync. Read-only closes the
         // machine but commits nothing; no preventDefault either — the DOM
         // was never ours to own in that state. Except what a composition over a
-        // selection took out of it: React still owns that.
-        if (!this._editorStore_.isEditable) {
+        // selection took out of it: React still owns that. The same when the
+        // editor was removed from the page: Firefox then sends an empty commit.
+        if (
+            !this._editorStore_.isEditable ||
+            this._textAreaDom_.isConnected === false
+        ) {
             this._composedSelection_?.restoreDom_();
             this._composedSelection_ = null;
             this._editorStore_.setCompositionSnapshot_(null);
